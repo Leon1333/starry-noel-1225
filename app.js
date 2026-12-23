@@ -15,7 +15,7 @@ let time=0,prev=0,spread=0,goal=0,selected=1,angle=0,velocity=0,drag=null,entran
 let effectAt=-100,wishTimer,toastTimer,resizeTimer,slow=0;
 let hand,request,tracking=false,focusIndex=0,returning=false,settledAt=-Infinity;
 let handModule,handImport,progressText='';
-const cameraCode=()=>handImport??=import('./hand/hands.js?v=3').then(mod=>handModule=mod).catch(error=>{
+const cameraCode=()=>handImport??=import('./hand/engine-v3.js').then(mod=>handModule=mod).catch(error=>{
   handImport=null;throw error;
 });
 const sceneReady=import('./scene-v3.js').then(({createTree})=>createTree(world)).catch(e=>{
@@ -309,6 +309,6 @@ async function init(){
     if(!document.hidden&&!request&&!hand)cameraCode().then(mod=>{
       if(!document.hidden&&!request&&!hand)mod.warmHands();
     }).catch(()=>{handImport=null});
-  },700);
+  },240);
 }
 init().catch(err=>{console.error(err);prompt.textContent='加载未完成，请刷新页面重试'});
