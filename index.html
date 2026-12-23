@@ -12,8 +12,8 @@
 <meta property="og:image" content="https://leon1333.github.io/starry-noel-1225/cover.jpg">
 <link rel="icon" href="./star.svg">
 <link rel="preload" href="./type/title.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./style.css?v=3">
-<link rel="modulepreload" href="./start-v3.js?build=2">
+<link rel="stylesheet" href="./style.css?v=4">
+<link rel="modulepreload" href="./start-v3.js?build=hd">
 <link rel="preload" href="./photos/thumbs-v1.json" as="fetch" crossorigin fetchpriority="high">
 <link rel="modulepreload" href="./scene-v3.js" fetchpriority="low">
 <link rel="modulepreload" href="./hand/engine-v3.js" fetchpriority="low">
@@ -54,7 +54,7 @@
 <dialog id="viewer" aria-label="照片大图">
   <div class="focuswrap">
     <button class="round dismiss" data-close aria-label="放回照片"><svg><use href="#close"/></svg></button>
-    <div class="large"><img id="full" alt="成片"><span id="number"></span></div>
+    <div class="large"><img id="full" alt="成片"><button id="retry" hidden>重新加载高清照片</button><span id="number"></span></div>
     <div class="browsing"><button id="previous">上一张</button><button data-close class="gold">放回照片</button><button id="next">下一张</button></div>
   </div>
 </dialog>
@@ -80,5 +80,5 @@
   <button id="copy" class="gold" aria-live="polite">复制链接</button>
 </dialog>
 <noscript>请使用支持 JavaScript 的浏览器打开圣诞树。</noscript>
-<script type="module" src="./start-v3.js?build=2"></script>
+<script type="module" src="./start-v3.js?build=hd"></script>
 </body></html>

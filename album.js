@@ -48,8 +48,66 @@ export function makeAlbum(real,total,container){
       img.src=item.thumb||small;elem.append(img);
     }
     container.append(elem);
-    return {...item,elem,anchor:first[i]||rest[i-first.length],aspect:item.w/item.h};
+    return {...item,elem,preview:elem.firstElementChild,anchor:first[i]||rest[i-first.length],aspect:item.w/item.h};
   });
+  // Decode off-screen before replacing a thumbnail. Retain only a few full
+  // images so that visiting the whole album doesn't pin every decoded JPEG.
+  const detailed=new Map();
+  let neighborsTimer;
+  function requestPhoto(i,priority){
+    const c=cards[i];
+    if(c.blank)return Promise.resolve(null);
+    let entry=detailed.get(i);
+    if(entry){
+      detailed.delete(i);detailed.set(i,entry);
+      if(priority==='high')entry.image.fetchPriority=priority;
+      return entry.ready;
+    }
+    const image=new Image();
+    image.alt='';image.decoding='async';image.draggable=false;image.fetchPriority=priority;
+    entry={image};
+    detailed.set(i,entry);
+    entry.ready=new Promise(resolve=>{
+      image.onerror=()=>resolve(null);
+      image.onload=async()=>{
+        try{await image.decode()}catch{/* Loaded JPEGs are usable on older WebViews. */}
+        resolve(image.naturalWidth===c.w&&image.naturalHeight===c.h?image:null);
+      };
+      image.src='./photos/'+c.id+'.jpg';
+    }).then(pic=>{
+      if(detailed.get(i)!==entry)return null;
+      if(pic){
+        c.hd=pic;
+        c.preview.replaceWith(pic);
+        c.elem.classList.remove('pending','unavailable');
+      }else{
+        detailed.delete(i);
+        if(c.elem.classList.contains('pending'))c.elem.classList.add('unavailable');
+      }
+      return pic;
+    });
+    while(detailed.size>5){
+      // The scene pauses behind the viewer. Keep the center image pinned
+      // through any number of swipes so it's still sharp on the closing frame.
+      const first=Array.from(detailed.keys()).find(k=>!cards[k].active),old=cards[first];
+      const prior=detailed.get(first);
+      detailed.delete(first);
+      if(old.hd){old.hd.replaceWith(old.preview);old.hd=null}
+      else prior.image.removeAttribute('src');
+    }
+    return entry.ready;
+  }
+  function focus(i,adjacent=true){
+    clearTimeout(neighborsTimer);
+    const current=requestPhoto(i,adjacent?'high':'auto');
+    if(adjacent&&!navigator.connection?.saveData){
+      neighborsTimer=setTimeout(()=>{
+        requestPhoto(cycle(i+1,count),'low');
+        requestPhoto(cycle(i-1,count),'low');
+      },190);
+    }
+    return current;
+  }
   // Keep real photos visible around the focus even while browsing empty cards.
   const neighbors=count===45?[1,14,2,-15,3,16,4,-1,-14,-2,15,-3,-16,-4]:[1,2,3,4,5,6,7,-7,-6,-5,-4,-3,-2,-1];
   // Opening reels use intrinsic aspect ratios. Their path is measured once per
@@ -122,7 +180,7 @@ export function makeAlbum(real,total,container){
       c.pa=lerp(c.pa??alpha,alpha,follow);c.pr=lerp(c.pr??tilt,tilt,follow);
       const bloom=sin(d*PI);
       let left=lerp(tx,c.px,d)+bloom*unit*.13*sin(i*13.3);
-      let top=lerp(ty,c.py,d)+bloom*unit*.12*cos(i*8.1)+d*sin(t*.86+i)*2;
+      let top=lerp(ty,c.py,d)+bloom*unit*.12*cos(i*8.1)+(rel===0?0:d*sin(t*.86+i)*2);
       let rotation=lerp(.13*sin(i*2.78+1)+.022*sin(t+i),c.pr,d)+bloom*sin(i)*.42;
       let zoom=lerp(ratio*(c.blank?.72:.94),c.ps,d);
       let opacity=lerp(treeAlpha,c.pa,d);
@@ -168,6 +226,12 @@ export function makeAlbum(real,total,container){
         z=lerp(lerp(.76+.2*seed,front,dive),depth,settle);
       }
       const active=rel===0&&d>.65;
+      const pending=(rel===0||c.pending&&zoom>1.8)&&d>.08&&!c.blank&&!c.hd;
+      if(c.pending!==pending){
+        c.pending=pending;
+        c.elem.classList.toggle('pending',pending);
+        c.elem.classList.toggle('unavailable',pending&&!detailed.has(i));
+      }
       if(c.active!==active){c.elem.classList.toggle('chosen',active);c.active=active}
       const visible=opacity>.025;
       if(c.visible!==visible){c.visible=visible;c.elem.hidden=!visible}
@@ -192,11 +256,14 @@ export function makeAlbum(real,total,container){
           c.elem.style.height=(c.height*drawScale).toFixed(1)+'px';
           c.renderScale=drawScale;
         }
-        const transform='translate3d('+(left-c.width*drawScale/2).toFixed(2)+'px,'+(top-c.height*drawScale/2).toFixed(2)+'px,0) rotate('+rotation.toFixed(3)+'rad) '+(yaw?'perspective(720px) rotateY('+yaw.toFixed(3)+'rad) ':'')+'scale('+(zoom/drawScale).toFixed(4)+')';
+        const settled=active&&d===1&&abs(c.py-center)<.1&&abs(c.px-w/2)<.1;
+        const x0=left-c.width*drawScale/2,y0=top-c.height*drawScale/2;
+        const transform=settled?'translate('+round(x0)+'px,'+round(y0)+'px)':
+          'translate3d('+x0.toFixed(2)+'px,'+y0.toFixed(2)+'px,0) rotate('+rotation.toFixed(3)+'rad) '+(yaw?'perspective(720px) rotateY('+yaw.toFixed(3)+'rad) ':'')+'scale('+(zoom/drawScale).toFixed(4)+')';
         if(c.transform!==transform){c.elem.style.transform=transform;c.transform=transform}
       }
       i++;
     }
   }
-  return {cards,setLayout,render};
+  return {cards,setLayout,render,focus};
 }

@@ -42,11 +42,12 @@ function wish(on){
 function setSpread(state){
   if(!album||goal===state)return;
   entrance=1;goal=state;velocity=0;wish(false);labels();
+  album.focus(selected,!!state);
   if(!state)effectAt=time+(reduce?0:.65);
 }
 function next(step){
   if(viewer.open){focusIndex=cycle(focusIndex+step,N);showCard()}
-  else selected=cycle(selected+step,N);
+  else {selected=cycle(selected+step,N);album.focus(selected)}
   labels();
 }
 function gesture(type){
@@ -114,16 +115,24 @@ function sizeCard(c){
   const width=min(W*.909,(H-(H<560?149:202))*c.aspect,1100);
   large.style.width=round(width+6)+'px';large.style.height=round(width/c.aspect+6)+'px';
 }
+let viewRequest=0;
 function showCard(){
-  const c=album.cards[focusIndex];
+  const c=album.cards[focusIndex],token=++viewRequest;
   sizeCard(c);large.classList.toggle('empty',!!c.blank);
-  full.hidden=!!c.blank;
-  if(c.blank)full.removeAttribute('src');
-  else{
-    full.alt='圣诞照片 '+c.id;full.src=c.elem.querySelector('img').src;
-    const pic=new Image();pic.onload=()=>{if(viewer.open&&c===album.cards[focusIndex])full.src=pic.src};
-    pic.src='./photos/'+c.id+'.jpg';
-  }
+  full.hidden=true;full.removeAttribute('src');$('#retry').hidden=true;large.classList.remove('failed');
+  large.classList.toggle('pending',!c.blank);
+  // Both views use the same decoded file. Never scale the reel preview into
+  // the viewer, even for one frame or when switching faster than the network.
+  const display=pic=>{
+    if(token!==viewRequest||!viewer.open)return;
+    large.classList.remove('pending');
+    if(!pic){large.classList.add('failed');$('#retry').hidden=false;return}
+    full.alt='圣诞照片 '+c.id;
+    full.src=pic.src;full.hidden=false;
+  };
+  const ready=album.focus(focusIndex);
+  if(c.hd)display(c.hd);
+  else if(!c.blank)ready.then(display);
   $('#number').textContent=(c.blank?'空白相纸 · ':'')+c.id+' / '+N;
   if(hand)$('#number').textContent+='　再捏一次放回';
 }
@@ -145,7 +154,8 @@ async function hideCard(){
   if(closing||!viewer.open)return;
   closing=true;
   const anim=flight(true);if(anim)await anim.finished.catch(()=>{});
-  viewer.close();closing=false;settledAt=performance.now();
+  viewRequest++;viewer.close();closing=false;settledAt=performance.now();
+  if(goal)album.focus(selected);
 }
 function replay(){
   info.close();wish(false);entrance=reduce?1:0;angle=velocity=goal=spread=0;effectAt=-100;labels();
@@ -153,6 +163,7 @@ function replay(){
 function events(){
   toggle.onclick=()=>setSpread(1-goal);
   camera.onclick=enableCamera;
+  $('#retry').onclick=showCard;
   $('#replay').onclick=replay;
   $('#how').onclick=()=>info.showModal();
   $('#shareBtn').onclick=()=>{share.showModal();$('#copy').textContent='复制链接'};
@@ -305,6 +316,7 @@ async function init(){
   await Promise.race([Promise.allSettled(album.cards.filter(c=>!c.blank).map(c=>c.elem.querySelector('img').decode())),new Promise(r=>setTimeout(r,1400))]);
   prev=performance.now();
   requestAnimationFrame(frame);
+  album.focus(selected,false);
   setTimeout(()=>{
     if(!document.hidden&&!request&&!hand)cameraCode().then(mod=>{
       if(!document.hidden&&!request&&!hand)mod.warmHands();
