@@ -75,26 +75,26 @@ export function makeDust(uniforms,random){
         pos=mix(pos,galaxy,s);
         pos.xy+=explode*vec2(sin(az+4.7*s),cos(az+4.7*s))*(.06+.165*id);
         float finale=0.;
-        if(afterglow>0. && afterglow<3.9 && id>.71){
+        if(afterglow>0. && afterglow<3.9 && id>.76){
           float age=afterglow-.25*u;
           finale=smoothstep(0.,1.23,age)*(1.-smoothstep(1.58,3.35,age));
           float q=a+age*.075;
           vec2 heart=vec2(16.*pow(abs(sin(q)),3.)*sign(sin(q)),
             13.*cos(q)-5.*cos(2.*q)-2.*cos(3.*q)-cos(4.*q))*.0114;
-          vec3 sparks=vec3(heart.x,.963+heart.y,-2.64);
+          vec3 sparks=vec3(heart.x,.976+heart.y,-2.64);
           sparks.xy+=vec2(cos(41.*p),sin(56.*a+p))*(.004+.046*(1.-id)*4.)*u;
           sparks.y+=.05*age*(1.-finale);
           pos=mix(pos,sparks,finale);
         }
         float phase=.71+.32*sin(t*(1.3+u*1.9)+a*17.);
         float depth=smoothstep(-.36,.46,pos.z+3.);
-        float size=(.0015+.0057*k+.00092*b)*(1.+.84*depth*k);
+        float size=(.00144+.0053*k+.00094*b)*(1.+.79*depth*k);
         float bright=.25+.53*phase+.23*k;
         float glow=smoothstep(.98,1.,k);
         float start=smoothstep(.0,.104,opening);
         float mist=mix(.61,.88,smoothstep(.26,.52,opening));
         bright*=start*mix(mist,1.,mixIn);
-        bright*=mix(.74+.46*pouring+.6*explode,.71*smoothstep(.22,.34,rad),s);
+        bright*=mix(.755+.20*pouring+.37*explode,.64*smoothstep(.22,.34,rad),s);
         bright*=mix(.73,1.,depth);
         vec3 frost=mix(vec3(.275,.51,1.),vec3(.86,.94,1.),smoothstep(.21,.93,id+b*.44));
         vec3 amber=mix(vec3(1.,.48,.164),vec3(1.,.922,.765),smoothstep(.24,.78,u));
@@ -102,12 +102,13 @@ export function makeDust(uniforms,random){
         vec3 energy=mix(frost,shell,mixIn);
         energy=mix(energy,mix(frost,amber,smoothstep(.59,.71,u)),s);
         energy=mix(energy,vec3(1.,.54+.35*b,.39+.29*b),finale);
-        bright+=.27*finale;
-        bright*=1.-.8*smoothstep(.455,.69,abs((pos.y-center)/field))*s;
-        bright*=1.+music*(.24+.90*k);
+        bright+=.095*finale;
+        float rim=abs((pos.y-center)/field);
+        bright*=1.-smoothstep(.417,.565,rim)*max(s,1.-mixIn);
+        bright*=1.+music*(.20+.61*k);
         colorDust=energy*bright;
         softness=.64*glow+.22*k;
-        gl_PointSize=max(1.,scale*size*(.93+.32*pouring+.3*explode+.57*glow+.38*music*k));
+        gl_PointSize=max(1.,scale*size*(.93+.19*pouring+.25*explode+.57*glow+.23*music*k));
         gl_Position=projectionMatrix*vec4(pos,1.);
       }`,
     fragmentShader:`

@@ -48,19 +48,32 @@ function pine(){
     side:T.DoubleSide,vertexColors:true,uniforms:{growth:{value:1}},
     vertexShader:`
       varying vec3 vColor;
-      varying float level;
+      varying float opening;
+      uniform float growth;
       void main(){
-        vec4 v=modelViewMatrix*vec4(position,1.);
+        // The trunk leads. Each spray of needles follows it outwards and up,
+        // with small differences in timing along the sides of the bough.
+        vec3 branch=position;
+        opening=1.;
+        if(growth<.999){
+          float radius=length(position.xz);
+          float curl=sin(26.*position.x+19.*position.y+14.*position.z);
+          float detail=cos(49.*position.z-12.*position.y-13.*position.x);
+          float bud=.91*position.y+radius*(.51+.18*curl+.1*detail);
+          opening=smoothstep(-.026,.172,growth*1.22-bud);
+          branch.xz*=.065+.935*opening;
+          branch.y-=min(.086,.73*branch.y)*(1.-opening);
+        }
+        vec4 v=modelViewMatrix*vec4(branch,1.);
         float rim=0.74+0.26*sin(position.y*63.+position.x*16.);
-        level=position.y;
         vColor=color*vec3(1.66,.85,.62)*rim+vec3(.012,.047,.032);
         gl_Position=projectionMatrix*v;
       }`,
-    fragmentShader:`varying vec3 vColor;varying float level;uniform float growth;
+    fragmentShader:`varying vec3 vColor;varying float opening;
       void main(){
-        float edge=growth*1.15-level;
-        if(edge<0.)discard;
-        gl_FragColor=vec4(vColor+vec3(.86,.55,.16)*exp(-edge*35.),1.);
+        if(opening<.08)discard;
+        float glint=(1.-opening)*(1.-opening);
+        gl_FragColor=vec4(vColor+vec3(.49,.265,.065)*glint,1.);
       }`
   });
   return new T.Mesh(geometry(pos,{color:[color,3]}),material);
@@ -95,8 +108,8 @@ function ornaments(uniforms,solid){
     const radius=Math.pow(rng(),.66),angle=(rng()<.5?0:PI)+radius*6.3+1.36*(rng()+rng()-1);
     flight.push(angle,.225+radius*.45,rng()-.5);
   };
-  const gold=[1,.56,.15],light=[1,.795,.396],ivory=[1,.92,.76],ice=[.69,.87,1];
-  const red=[.9,.063,.128],crimson=[.64,.026,.08];
+  const gold=[1,.59,.19],light=[1,.795,.432],ivory=[1,.92,.76],ice=[.69,.87,1];
+  const red=[.877,.055,.135],crimson=[.61,.021,.065];
   if(solid){
     // Size and angle jitter break up the regimented rows of baubles.
     for(let row=0;row<11;row++){
@@ -105,7 +118,7 @@ function ornaments(uniforms,solid){
         const a=(j+row*.435+rng()*.43)/n*tau;
         const r=(.044+.317*b)*(.987+.08*rng()),s=rng();
         const ball=s<.21?red:s<.33?crimson:s<.45?ivory:s<.78?gold:light;
-        add(sin(a)*r,.978-b*.936+.046*(rng()-.5),cos(a)*r,(.018+.027*rng()**1.3)*(.72+.38*b),ball,3);
+        add(sin(a)*r,.978-b*.936+.046*(rng()-.5),cos(a)*r,(.016+.0255*rng()**1.3)*(.72+.38*b),ball,3);
       }
     }
   }else{
@@ -152,11 +165,11 @@ function ornaments(uniforms,solid){
         if(vType>4.5){
           p.x=0.;p.z=-2.915;
           a=smoothstep(.865,.956,arrival)*(1.-smoothstep(0.,.36,scatter));
-          pulse=.81+.1*cos(clock*1.9);
+          pulse=.74+.09*cos(clock*1.9);
         }
         float dust=smoothstep(.23,.395,r)*(1.-smoothstep(.44,.725,r));
         vAlpha=mix(1.,dust*(vType==3.?0.:.38),s)*a;
-        vTint=tint*pulse*(1.+flash*.89);
+        vTint=tint*pulse*(1.+flash*.68);
         float shrink=mix(1.,vType==3.?0.:.48+.29*distanceFromEye,s);
         gl_PointSize=max(1.,info.x*scale*shrink*(1.+burst*.64+flash*.13)*(.5+.5*a));
         gl_Position=projectionMatrix*p;
@@ -178,7 +191,7 @@ function ornaments(uniforms,solid){
           vec3 c=vTint*(.27+.68*max(0.,top)+.54*rim+.35*band+.18*n.z);
           c+=vec3(1.,.91,.72)*(glint*1.51+band*.24+.34*pow(max(0.,-n.x),6.)+.17*rim);
           c+=vec3(.56,.71,1.)*pow(max(0.,dot(n,normalize(vec3(.68,.25,.23)))),14.)*.61;
-          c+=vec3(.42,.20,.036)*smoothstep(.64,.94,-n.y);
+          c+=vec3(.33,.18,.04)*smoothstep(.64,.94,-n.y);
           gl_FragColor=vec4(c,vAlpha);
         }else{
           float intensity=.61*exp(-r*4.6)*(1.-q)+1.25*exp(-q*41.);
@@ -189,7 +202,7 @@ function ornaments(uniforms,solid){
             intensity+=.26*exp(-abs(abs(d.x)-abs(d.y))*38.)*(1.-r)*(1.-r);
           }
           if(vType==5.)intensity=.32*exp(-q*3.8)*(1.-q);
-          if(vType==6.)intensity*=.64;
+          if(vType==6.)intensity*=.52;
           vec3 glow=(vTint*intensity+vec3(.47,.43,.28)*exp(-q*122.))*vAlpha;
           gl_FragColor=vec4(glow,min(1.,max(glow.r,max(glow.g,glow.b))*.73));
         }

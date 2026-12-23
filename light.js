@@ -95,7 +95,22 @@ function softClusters(g,b,W,H,base,unit,t,d,entrance,beat){
   }
 }
 
-export function paintAir(canvas,W,H,base,unit,t,d,arrival,entrance,pulse,lite,reduce){
+// Keep the return gesture's signature even on phones rendering the still pine.
+function wishDust(g,b,W,base,unit,age,beat){
+  if(age<=0||age>3.7)return;
+  for(let i=0;i<dust.length;i++){
+    const p=dust[i],q=p.a+.09*age;
+    const focus=smooth((age-.23*p.x)/1.23)*(1-smooth((age-1.58-.23*p.x)/1.77));
+    const wind=p.spread*(.012+.22*(1-focus));
+    const x=W*.5+unit*(.1824*sin(q)**3+wind);
+    const y=base-unit*(.976+.0114*(13*cos(q)-5*cos(q*2)-2*cos(q*3)-cos(q*4))+
+      (p.y-.5)*(.025+.55*(1-focus)));
+    const r=(1.65+3.1*p.z**3+(i%13===0?4:0))*min(1.6,unit/410);
+    g.globalAlpha=clamp(focus*(.47+.47*p.r+.12*sin(p.a+age*4)+.18*beat));
+    g.drawImage(i%13===0?b.glint:i%3?b.amber:b.snow,x-r,y-r,r*2,r*2);
+  }
+}
+export function paintAir(canvas,W,H,base,unit,t,d,arrival,entrance,pulse,lite,reduce,age){
   const g=canvas.getContext('2d');
   g.clearRect(0,0,W,H);
   if(unit<1||W<1||H<1)return;
@@ -105,7 +120,10 @@ export function paintAir(canvas,W,H,base,unit,t,d,arrival,entrance,pulse,lite,re
   g.save();
   g.globalCompositeOperation='lighter';
   reflection(g,b,W,H,base,unit,t,clamp((1-d)*smooth(arrival*2.6)*(.87+.13*beat)));
-  if(lite)softClusters(g,b,W,H,base,unit,t,d,entrance,beat);
+  if(lite){
+    softClusters(g,b,W,H,base,unit,t,d,entrance,beat);
+    if(!reduce)wishDust(g,b,W,base,unit,age,beat);
+  }
   const amount=min(reduce?76:245,64+W*H/4150);
   // Sharp, slow points in the distance and larger, softer flakes near the lens.
   for(let i=0;i<amount;i++){

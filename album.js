@@ -7,7 +7,7 @@ export const cycle=(n,length)=>(n%length+length)%length;
 // can still use the regular manifest and individual JPEGs.
 export async function loadPhotos(){
   try{
-    const pack=await fetch('./photos/thumbs-v1.json',{priority:'high'});
+    const pack=await fetch('./photos/thumbs-finale.json',{priority:'high'});
     if(!pack.ok)throw Error('HTTP '+pack.status);
     const entries=await pack.json();
     if(!Array.isArray(entries)||!entries.length||!entries.every(c=>
@@ -21,38 +21,45 @@ export async function loadPhotos(){
     return fallback.json();
   }
 }
-export function makeAlbum(real,total,container){
-  const count=max(total,real.length);
-  const data=Array.from({length:count},(_,i)=>real[i]||{id:String(i+1).padStart(2,'0'),blank:true,w:3,h:4});
-  // Place at least one group photograph near the front of each tier.
-  const rings=[3,4,5,6,8,9,10],anchors=[];
-  for(const [j,n] of rings.entries()){
-    for(let k=0;k<n;k++){
-      const a=tau*k/n+[-.8,.18,-1.33,-.18,.34,-1.08,-.35][j];
-      anchors.push({angle:a,y:.825-j*.12+.013*sin(a*1.9+j),r:.098+j*.043,high:k===0||k===Math.floor(n/2)||j===5&&k===7});
-    }
+// Each level alternates horizontal group shots and individual portraits. The
+// numeric ID remains the browsing order, independent of tree or opening layout.
+const levels=[
+  [18,4],
+  [22,15,21],
+  [2,24,5,19],
+  [30,1,35,9,31],
+  [11,28,12,33,7,38,29],
+  [20,6,25,32,10,26,17,34],
+  [14,16,23,37,3,27,36,13,8,39]
+];
+const film=[
+  [22,5,29,16,18,20,4,28,25,3,19,15,39],
+  [34,2,31,8,24,11,35,9,26,14,23,21,12],
+  [30,7,13,17,1,38,6,33,27,36,37,10,32]
+];
+export function makeAlbum(real,container){
+  const anchors=new Map();
+  for(const [tier,ids] of levels.entries()){
+    const offset=[.04,-.78,.13,-.52,.05,-.32,.22][tier]-.55;
+    ids.forEach((id,k)=>{
+      const angle=offset+tau*k/ids.length;
+      anchors.set(id,{angle,y:.826-.123*tier+.002*sin(k*3+tier),r:.084+.043*tier});
+    });
   }
-  for(let i=45;i<count;i++)anchors.push({angle:i*2.4,y:.06+.79*(i*.618%1),r:.31-.21*(i*.618%1)});
-  const first=anchors.filter(p=>p.high),rest=anchors.filter(p=>!p.high);
-  const cards=data.map((item,i)=>{
+  const cards=real.map((item,i)=>{
     const elem=document.createElement('button');
     // Wait for the first projected position before showing a photo on slow connections.
     elem.hidden=true;
-    elem.className='photo'+(item.blank?' blank':'');
-    elem.type='button';elem.setAttribute('aria-label',item.blank?'空白相纸 '+item.id:'查看照片 '+item.id);
+    elem.className='photo';
+    elem.type='button';elem.setAttribute('aria-label','查看照片 '+item.id);
     elem.dataset.index=i;
-    if(!item.blank){
-      const img=new Image(),small='./photos/'+item.id+'-s.jpg';
-      img.draggable=false;img.alt='';
-      if(item.thumb)img.addEventListener('error',()=>{img.src=small},{once:true});
-      img.src=item.thumb||small;elem.append(img);
-    }else{
-      // Future portrait slots hang as ornaments until the photographs arrive.
-      elem.setAttribute('aria-hidden','true');elem.tabIndex=-1;elem.disabled=true;
-      elem.innerHTML='<svg aria-hidden="true"><use href="'+(i%3===0?'#ribbon':'#crystal')+'"/></svg>';
-    }
+
+    const img=new Image(),small='./photos/'+item.id+'-s.jpg';
+    img.draggable=false;img.alt='';
+    if(item.thumb)img.addEventListener('error',()=>{img.src=small},{once:true});
+    img.src=item.thumb||small;elem.append(img);
     container.append(elem);
-    return {...item,elem,preview:elem.firstElementChild,anchor:first[i]||rest[i-first.length],aspect:item.w/item.h};
+    return {...item,elem,preview:elem.firstElementChild,anchor:anchors.get(Number(item.id))||{angle:i*2.4,y:.06+.79*(i*.618%1),r:.31-.21*(i*.618%1)},aspect:item.w/item.h};
   });
   // Decode off-screen before replacing a thumbnail. Retain only a few full
   // images so that visiting the whole album doesn't pin every decoded JPEG.
@@ -60,7 +67,6 @@ export function makeAlbum(real,total,container){
   let neighborsTimer;
   function requestPhoto(i,priority){
     const c=cards[i];
-    if(c.blank)return Promise.resolve(null);
     let entry=detailed.get(i);
     if(entry){
       detailed.delete(i);detailed.set(i,entry);
@@ -112,35 +118,44 @@ export function makeAlbum(real,total,container){
     }
     return current;
   }
-  const orbitCount=min(14,real.length-1);
+  const orbitCount=min(12,real.length-1);
+  const accents=[['ribbon',1.76,.78],['crystal',-.28,.642],['ribbon',-1.45,.523],['crystal',.52,.405],
+    ['ribbon',.02,.279],['crystal',-1.30,.16],['ribbon',2.7,.27],['crystal',3.7,.52],['ribbon',4.25,.385],['crystal',2.4,.17]]
+    .map(([type,a,y])=>{
+      const el=document.createElement('i');el.className='ornament';
+      el.setAttribute('aria-hidden','true');
+      el.innerHTML='<svg><use href="#'+type+'"/></svg>';
+      container.prepend(el);return {el,y,a};
+    });
   // Opening reels use intrinsic aspect ratios. Their path is measured once per
   // layout, so switching orientation doesn't restart or desynchronise a row.
-  const rows=Array.from({length:3},(_,row)=>cards.filter((c,i)=>!c.blank&&i%3===row));
+  const rows=film.map(ids=>ids.map(id=>cards[id-1]).filter(Boolean));
+  cards.slice(39).forEach((c,i)=>rows[i%3].push(c));
   let layout,showReels;
   function setLayout(w,h,unit,base,top,bottom){
     const fieldH=bottom-top,panel=min(w*.95,fieldH*1.42);
     const center=(top+bottom)/2;
     layout={w,h,unit,base,center,panel,fieldH};
     for(const c of cards){
-      const size=max(23,unit*(c.blank?.079:.13-.027*c.anchor.y)),width=size*min(1,c.aspect),height=size*min(1,1/c.aspect);
+      const size=unit*(c.aspect>1.05?.127-.015*c.anchor.y:.11-.012*c.anchor.y);
+      const width=size*min(1,c.aspect),height=size*min(1,1/c.aspect);
       c.width=width;c.height=height;c.renderScale=1;
       c.elem.style.width=width+'px';c.elem.style.height=height+'px';
     }
     for(const [row,strip] of rows.entries()){
-      const height=min(fieldH*(row===1?.237:.21),w*(row===1?.284:.268));
+      const height=min(fieldH*(row===1?.235:.214),w*(row===1?.284:.254));
       let length=0;
       for(const card of strip){
         const width=height*card.aspect;
-        card.offset=length+width/2;
+        card.offset=length+width/2;card.row=row;
         card.reelScale=height/card.height;
         length+=width+height*.113;
       }
       if(!strip.length)continue;
-      const inset=min((strip[strip.length-1].offset-strip[0].offset)*.18,height*.46);
       for(const card of strip){
         card.period=length;
-        card.from=strip[0].offset+inset;
-        card.to=strip[strip.length-1].offset-inset;
+        card.from=strip[1]?.offset??0;
+        card.to=card.from+min(length*.54,height*(row===1?4.1:4.6));
       }
     }
   }
@@ -152,42 +167,50 @@ export function makeAlbum(real,total,container){
     // trajectories. A wrapped card must remain invisible at both seam edges.
     const brake=limit((entrance-.354)/.092);
     const scroll=min(entrance,.354)+.092*brake*(1-brake/2);
+    for(const {el,y,a} of accents){
+      const z=cos(angle+a),a0=ease((z-.36)/.34)*ease((entrance-.76)/.2)*(1-ease(d*2.8));
+      el.hidden=a0<.03;if(el.hidden)continue;
+      el.style.opacity=a0;
+      el.style.transform='translate3d('+(w/2+unit*(.383-.35*y)*sin(angle+a))+'px,'+(base-unit*y)+'px,0) translate(-50%,-50%) rotate('+(.19*sin(a+t*.7))+'rad) scale('+unit*.049/24+')';
+    }
     let i=0;
     for(const c of cards){
-      const a=c.anchor.angle+angle,depth=cos(a),ratio=.88+.14*depth;
+      const a=c.anchor.angle+angle,depth=cos(a),ratio=.794+.222*depth;
       const tx=w/2+unit*c.anchor.r*sin(a);
-      const ty=base-unit*c.anchor.y+2*sin(t*1.13+i);
-      const treeAlpha=ease((depth-.19)/.38);
-      const rel=c.blank?Infinity:cycle(i-index,real.length);
-      const j=rel-1,near=rel<=orbitCount;
+      const ty=base-unit*c.anchor.y+min(1.4,.0026*unit)*sin(t*1.13+i);
+      const treeAlpha=ease((depth-.38)/.196);
+      const rel=cycle(i-index+Math.floor(real.length/2),real.length)-Math.floor(real.length/2);
+      const j=rel<0?orbitCount+rel:rel-1,near=rel>=-Math.floor(orbitCount/2)&&rel<=Math.ceil(orbitCount/2);
       let x,y,s,alpha,tilt;
       if(rel===0){
         x=w/2;y=center;
-        s=min(panel*(w<h?.574:.535)/c.width,fieldH*.398/c.height);
+        s=min(panel*(w<h?.578:.535)/c.width,fieldH*(w<h?.44:.43)/c.height);
         alpha=1;tilt=0;
       }else if(near){
         const u=tau*(j+.5)/orbitCount-PI/2;
-        x=w/2+panel*.412*cos(u);
-        y=center+fieldH*.397*sin(u);
-        s=min(panel*.148/c.width,fieldH*.118/c.height);
-        alpha=1;tilt=sin(i*7.24)*.107;
+        // Flatten the ellipse slightly near the corners to leave clear space
+        // around the whole frame of a tall portrait on a narrow phone.
+        x=w/2+panel*.42*Math.sign(cos(u))*abs(cos(u))**.815;
+        y=center+fieldH*.408*Math.sign(sin(u))*abs(sin(u))**.78;
+        s=min(panel*.151/c.width,fieldH*.119/c.height);
+        alpha=.98;tilt=sin(i*7.24)*.085;
       }else{
-        x=tx;y=ty;
-        s=.14;alpha=0;tilt=sin(i)*.43;
+        x=w/2;y=center+fieldH*.405;
+        s=.35;alpha=0;tilt=0;
       }
-      const follow=c.px===undefined||d<.01||reduce?1:1-Math.exp(-dt*11);
+      const follow=c.px===undefined||d<.01||reduce?1:1-Math.exp(-dt*13);
       c.px=lerp(c.px??x,x,follow);c.py=lerp(c.py??y,y,follow);c.ps=lerp(c.ps??s,s,follow);
       c.pa=lerp(c.pa??alpha,alpha,follow);c.pr=lerp(c.pr??tilt,tilt,follow);
       const bloom=sin(d*PI);
       let left=lerp(tx,c.px,d)+bloom*unit*.13*sin(i*13.3);
-      let top=lerp(ty,c.py,d)+bloom*unit*.12*cos(i*8.1)+(rel===0?0:d*sin(t*.86+i)*2);
-      let rotation=lerp(.13*sin(i*2.78+1)+.022*sin(t+i),c.pr,d)+bloom*sin(i)*.42;
-      let zoom=lerp(ratio*(c.blank?.72:.94),c.ps,d);
-      let opacity=lerp(treeAlpha,c.pa,d)*(c.blank?1-ease(d*1.8):1);
+      let top=lerp(ty,c.py,d)+bloom*unit*.12*cos(i*8.1)+(rel===0?0:d*sin(t*.86+i)*min(1.75,fieldH*.003));
+      let rotation=lerp(.083*sin(i*2.78+1)+.014*sin(t+i),c.pr,d)+bloom*sin(i)*.42;
+      let zoom=lerp(ratio*.96,c.ps,d);
+      let opacity=lerp(treeAlpha,c.pa,d);
       let yaw=0,z=depth;
       if(intro){
-        const row=i%3,seed=(i*.618034+.213)%1,level=c.anchor.y;
-        const start=c.blank?.562+.162*level+.064*seed:.389+.015*seed+.05*(2-row);
+        const row=c.row,seed=(i*.618034+.213)%1,level=c.anchor.y;
+        const start=[.525,.449,.389][row]+.006*seed;
         const end=.79+.166*level+.036*seed;
         const flight=limit((entrance-start)/(end-start)),settle=ease((flight-.51)/.49);
         const turn=a-(end-entrance)*17.6*(1-settle);
@@ -195,38 +218,44 @@ export function makeAlbum(real,total,container){
         const radius=lerp(.061+seed*.13,c.anchor.r,settle)+sin(PI*flight)*.101;
         const orbitX=w*.5+unit*radius*sin(turn);
         const orbitY=base-unit*lerp(.032+.27*seed,level,lift)+unit*.055*front*(1-lift);
-        const arcSize=(.74+.21*front)*(c.blank?.54:.93);
-        const arcAlpha=(.60+.40*front)*(c.blank?.53:1);
-        const dive=c.blank?1:ease((entrance-start)/.173);
+        const arcSize=.51+.24*front;
+        const arcAlpha=ease((front+.4)/1.31)*.86;
+        const dive=ease((entrance-start)/.156);
         let reelX=0,reelY=0,reelSize=0,reelAlpha=0,reelTilt=0;
-        if(!c.blank&&dive<1){
+        let emerging=1;
+        if(dive<1){
           const stride=c.reelScale*c.height;
-          const firstBeat=.076+.015*row;
+          const firstBeat=.047+.046*row;
           const centerX=lerp(c.from,c.to,(scroll-firstBeat)/(.4-firstBeat));
           const offset=(cycle(c.offset-centerX+c.period*.5,c.period)-.5*c.period)*(row===1?-1:1);
           const edge=limit(abs(offset)/min(w*.58,c.period*.5));
+          const off=ease((abs(offset)-w*.49)/stride);
+          emerging=1-off;
+          reelX=w*.5+offset*(1-off*dive);
           const direction=row===0?-1:1;
           const rise=ease((entrance-.051*row)/.053);
-          reelX=w*.5+offset;
           reelY=center+(row-1)*min(fieldH*.291,w*.395)+
             stride*(.22*(1-rise)-direction*.158*edge*edge+.024*sin(entrance*10+i));
           reelSize=c.reelScale*(1-.117*edge*edge)*(.91+.09*rise);
           reelTilt=-direction*.102*edge*Math.sign(offset)+.018*sin(i+entrance*8);
-          reelAlpha=rise*ease((c.period*.5-abs(offset))/(stride*.55))*(1-.25*edge**2);
+          reelAlpha=rise*(1-off)*ease((c.period*.5-abs(offset))/(stride*.55))*(1-.25*edge**2);
           yaw=.42*edge*Math.sign(offset)*(1-dive);
         }
+        if(dive<1)c.arriving=emerging;
+        // Off-stage frames emerge gradually from the dust, never streaking
+        // across the screen from a distant wrapped position.
+        const reveal=lerp(c.arriving??1,1,ease((flight-.44)/.38));
         const capture=sin(PI*dive);
         left=lerp(lerp(reelX,orbitX,dive)+capture*unit*.071*sin(i*7),tx,settle);
         top=lerp(lerp(reelY,orbitY,dive)-capture*unit*(.054+.11*seed),ty,settle);
         rotation=lerp(lerp(reelTilt,-.35*sin(turn),dive),rotation,settle);
         yaw+=sin(turn)*sin(PI*flight)*.81;
-        zoom=lerp(lerp(reelSize,arcSize,dive),zoom,settle);
-        opacity=lerp(lerp(reelAlpha,arcAlpha,dive),opacity,settle);
-        if(c.blank)opacity*=ease(flight/.35);
+        zoom=lerp(lerp(reelSize,arcSize*(.19+.81*reveal),dive),zoom,settle);
+        opacity=lerp(lerp(reelAlpha,arcAlpha*reveal,dive),opacity,settle);
         z=lerp(lerp(.76+.2*seed,front,dive),depth,settle);
       }
       const active=rel===0&&d>.65;
-      const pending=(rel===0||c.pending&&zoom>1.8)&&d>.08&&!c.blank&&!c.hd;
+      const pending=(rel===0||c.pending&&zoom>1.8)&&d>.08&&!c.hd;
       if(c.pending!==pending){
         c.pending=pending;
         c.elem.classList.toggle('pending',pending);
@@ -239,18 +268,18 @@ export function makeAlbum(real,total,container){
         const alphaKey=opacity.toFixed(3),layer=active?100:round(20+z*10+(near?d*40:0));
         if(c.alphaKey!==alphaKey){c.elem.style.opacity=alphaKey;c.alphaKey=alphaKey}
         if(c.layer!==layer){c.elem.style.zIndex=String(layer);c.layer=layer}
-        if(reels&&!c.blank){
+        if(reels){
           if(!c.glint){c.elem.style.backgroundSize='225% 100%';c.glint=true}
           c.elem.style.backgroundPositionX=round(50+49*sin(entrance*18+i*2.39))+'%';
         }else if(c.glint){
           c.elem.style.backgroundSize=c.elem.style.backgroundPositionX='';c.glint=false;
         }
-        const pickable=!c.blank&&(d>.55?near:opacity>.58)&&entrance>.89;
+        const pickable=(d>.55?near:opacity>.58)&&entrance>.89;
         if(c.pickable!==pickable){
           c.elem.style.pointerEvents=pickable?'auto':'none';
           c.elem.tabIndex=pickable?0:-1;c.pickable=pickable;
         }
-        const drawScale=reels&&!c.blank?c.reelScale:zoom>1.1?zoom:1;
+        const drawScale=reels?c.reelScale:zoom>1.1?zoom:1;
         if(c.renderScale!==drawScale){
           c.elem.style.width=(c.width*drawScale).toFixed(1)+'px';
           c.elem.style.height=(c.height*drawScale).toFixed(1)+'px';

@@ -9,13 +9,13 @@
 <meta name="description" content="张开手掌，让圣诞树散成星光。捏合指尖，拾起一张照片。">
 <meta property="og:title" content="星光圣诞树 · Merry Christmas">
 <meta property="og:description" content="愿你翻到哪一张，都能想起那天的快乐。">
-<meta property="og:image" content="https://leon1333.github.io/starry-noel-1225/cover-noel.jpg">
+<meta property="og:image" content="https://leon1333.github.io/starry-noel-1225/cover-finale.jpg">
 <link rel="icon" href="./star.svg">
 <link rel="preload" href="./type/title.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./style.css?v=noel">
-<link rel="modulepreload" href="./start-noel.js">
-<link rel="preload" href="./photos/thumbs-v1.json" as="fetch" crossorigin fetchpriority="high">
-<link rel="modulepreload" href="./scene-noel.js" fetchpriority="low">
+<link rel="stylesheet" href="./style.css?v=winter39">
+<link rel="modulepreload" href="./start-finale.js">
+<link rel="preload" href="./photos/thumbs-finale.json" as="fetch" crossorigin fetchpriority="high">
+<link rel="modulepreload" href="./scene-finale.js" fetchpriority="low">
 <link rel="modulepreload" href="./hand/engine-v3.js" fetchpriority="low">
 </head>
 <body>
@@ -45,6 +45,7 @@
 </svg>
 <main id="app" data-mode="tree">
 <canvas id="sky" aria-hidden="true"></canvas>
+<div id="veil" aria-hidden="true"></div>
 <div id="ground"></div>
 <div id="scene">
   <div id="still" hidden></div><canvas id="world" aria-hidden="true"></canvas>
@@ -70,8 +71,13 @@
 </main>
 <dialog id="viewer" aria-label="照片大图">
   <div class="focuswrap">
+    <div class="crest" aria-hidden="true">
+      <svg><use href="#sprig"/></svg>
+      <svg viewBox="0 0 32 32" class="seal"><path d="M16 1Q16 16 31 16Q16 16 16 31Q16 16 1 16Q16 16 16 1Z" fill="currentColor"/><path d="m9 9 14 14M9 23 23 9"/></svg>
+      <svg><use href="#sprig"/></svg>
+    </div>
     <button class="round dismiss" data-close aria-label="放回照片"><svg><use href="#close"/></svg></button>
-    <div class="large"><img id="full" alt="成片"><button id="retry" hidden>重新加载高清照片</button><span id="number"></span></div>
+    <div class="large"><img id="full" alt="圣诞照片"><button id="retry" hidden>重新加载高清照片</button><span id="number"></span></div>
     <div class="browsing"><button id="previous" class="round" aria-label="上一张"><svg><use href="#arrow"/></svg></button><button data-close class="gold">放回照片</button><button id="next" class="round" aria-label="下一张"><svg><use href="#arrow"/></svg></button></div>
   </div>
 </dialog>
@@ -86,17 +92,17 @@
     <dt>握拳</dt><dd>在散开时收回成树</dd>
   </dl>
   <p>捏合时请伸开其余三指。松手后照片会保持放大，握拳也不会收回。</p>
-  <p class="credit">Somewhere in My Memory<br>John Williams</p>
+  <p class="credit">Somewhere in My Memory<br><span>John Williams</span></p>
   <button id="replay" class="gold">重看开场</button>
 </dialog>
 <dialog id="sharePanel" class="sheet">
   <button class="round dismiss" data-close aria-label="关闭"><svg><use href="#close"/></svg></button>
   <h2>分享圣诞树</h2>
-  <img id="qr" alt="扫码打开星光圣诞树" src="./qr-noel.png" fetchpriority="low">
+  <img id="qr" alt="扫码打开星光圣诞树" src="./qr-finale.png" fetchpriority="low">
   <p>长按保存二维码，或复制下方同一网址。<br>拥有链接的人都能查看这些照片。</p>
   <textarea id="link" rows="2" readonly aria-label="公开链接"></textarea>
   <button id="copy" class="gold" aria-live="polite">复制链接</button>
 </dialog>
 <noscript>请使用支持 JavaScript 的浏览器打开圣诞树。</noscript>
-<script type="module" src="./start-noel.js"></script>
+<script type="module" src="./start-finale.js"></script>
 </body></html>

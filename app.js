@@ -19,7 +19,7 @@ let handModule,handImport,progressText='';
 const cameraCode=()=>handImport??=import('./hand/engine-v3.js').then(mod=>handModule=mod).catch(error=>{
   handImport=null;throw error;
 });
-const sceneReady=import('./scene-noel.js').then(({createTree})=>createTree(world)).catch(e=>{
+const sceneReady=import('./scene-finale.js').then(({createTree})=>createTree(world)).catch(e=>{
   console.warn('已启用轻量画面',e.message);return null;
 });
 function note(text,ms=3500){
@@ -114,15 +114,20 @@ async function enableCamera(){
   }
 }
 function sizeCard(c){
-  const width=min(W*.909,max(54,H-(H<600?163:217))*c.aspect,1100);
+  const controls=H<600?163:Math.max(222,2*(parseFloat(getComputedStyle($('.browsing')).bottom)+90));
+  const width=min(W*.906,max(52,H-controls)*c.aspect,1100);
+  const room=(H-width/c.aspect-6)/2;
+  const crest=$('.crest');
+  crest.hidden=room<108||W<340;
+  crest.style.top=round(room*.55)+'px';
   large.style.width=round(width+6)+'px';large.style.height=round(width/c.aspect+6)+'px';
 }
 let viewRequest=0;
 function showCard(){
   const c=album.cards[focusIndex],token=++viewRequest;
-  sizeCard(c);large.classList.toggle('empty',!!c.blank);
+  sizeCard(c);
   full.hidden=true;full.removeAttribute('src');$('#retry').hidden=true;large.classList.remove('failed');
-  large.classList.toggle('pending',!c.blank);
+  large.classList.add('pending');
   // Both views use the same decoded file. Never scale the reel preview into
   // the viewer, even for one frame or when switching faster than the network.
   const display=pic=>{
@@ -134,9 +139,9 @@ function showCard(){
   };
   const ready=album.focus(focusIndex);
   if(c.hd)display(c.hd);
-  else if(!c.blank)ready.then(display);
-  $('#number').textContent=(c.blank?'空白相纸 · ':'')+c.id+' / '+N;
-  if(hand)$('#number').textContent+='　再捏一次放回';
+  else ready.then(display);
+  $('#number').textContent=c.id+' / '+N;
+  if(hand)$('#number').textContent+='　捏合放回';
 }
 function flight(reverse){
   if(reduce||!large.animate)return null;
@@ -307,11 +312,11 @@ function frame(now){
     }
   }else{still.style.opacity=(1-d)*arrival;still.style.transform='translate(-50%,-50%) scale('+(1-.7*d)+')'}
   album.render(t,angle,d,entrance,selected,dt,reduce);
-  paintAir(snow,W,H,base,unit,t,d,arrival,entrance,pulse,!tree,reduce);
+  paintAir(snow,W,H,base,unit,t,d,arrival,entrance,pulse,!tree,reduce,time-effectAt);
   $('#ground').style.opacity=String((1-d)*arrival);
 }
 async function init(){
-  album=makeAlbum(await loadPhotos(),settings.count,$('#photos'));N=album.realCount;
+  album=makeAlbum(await loadPhotos(),$('#photos'));N=album.realCount;
   music=makeMusic(settings.music,()=>{if(!goal&&!viewer.open)replay()},note);
   const greeting=$('#greeting');
   const name=document.createElement('b');name.textContent=settings.recipient;
@@ -323,7 +328,7 @@ async function init(){
   sceneReady.then(showScene);
   setTimeout(()=>{if(!tree)still.hidden=false},reduce?0:3100);
   document.fonts.ready.then(resize);
-  await Promise.race([Promise.allSettled(album.cards.filter(c=>!c.blank).map(c=>c.elem.querySelector('img').decode())),new Promise(r=>setTimeout(r,1400))]);
+  await Promise.race([Promise.allSettled(album.cards.map(c=>c.elem.querySelector('img').decode())),new Promise(r=>setTimeout(r,1400))]);
   prev=performance.now();
   requestAnimationFrame(frame);
   album.focus(selected,false);
