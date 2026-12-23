@@ -1,0 +1,290 @@
+import {paintSky} from './sky.js';
+import {makeAlbum,cycle,ease} from './album.js';
+import {settings} from './settings.js';
+import {startHands} from './hand/hands.js';
+import {lightSpiral} from './light.js';
+
+const $=s=>document.querySelector(s);
+const app=$('#app'),scene=$('#scene'),world=$('#world'),still=$('#still'),sky=$('#sky'),snow=$('#snow');
+const viewer=$('#viewer'),large=$('.large'),full=$('#full'),info=$('#info'),share=$('#sharePanel');
+const toggle=$('#toggle'),camera=$('#camera'),tracker=$('#tracker'),prompt=$('#prompt');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const {min,max,abs,sin,cos,round}=Math;
+const dialogOpen=()=>viewer.open||info.open||share.open;
+let W,H,base,unit,topEdge,bottomEdge,dpr,tree,album,N;
+let time=0,prev=0,spread=0,goal=0,selected=1,angle=0,velocity=0,drag=null,entrance=0;
+let effectAt=-100,wishTimer,toastTimer,resizeTimer,slow=0;
+let hand,request,tracking=false,focusIndex=0,returning=false,settledAt=-Infinity;
+const sceneReady=import('./tree.js').then(({createTree})=>createTree(world)).catch(e=>{
+  console.warn('已启用轻量画面',e.message);return null;
+});
+function note(text,ms=3500){
+  clearTimeout(toastTimer);$('#notice').textContent=text;$('#notice').hidden=false;
+  toastTimer=setTimeout(()=>$('#notice').hidden=true,ms);
+}
+function labels(){
+  app.dataset.mode=goal?'spread':'tree';
+  $('#toggle use').setAttribute('href',goal?'#pine':'#stars');
+  $('#toggle span').textContent=goal?'收回成树':'散开照片';
+  let text=goal?'左右滑动换图 · 轻触照片放大':'滑动旋转 · 轻触照片放大';
+  if(hand)text=tracking?(goal?(returning?'手掌回到原位，再次挥动':'移掌换图 · 捏合放大 · 握拳成树'):'张开手掌，散开照片'):'举起一只手，让手掌完整入镜';
+  else if(entrance<1&&!goal)text='轻触跳过开场';
+  if(goal)text=''+(selected+1)+' / '+N+'　'+text;
+  prompt.textContent=text;
+}
+function wish(on){
+  clearTimeout(wishTimer);app.classList.toggle('wish',on);
+  if(on)wishTimer=setTimeout(()=>app.classList.remove('wish'),4700);
+}
+function setSpread(state){
+  if(!album||goal===state)return;
+  entrance=1;goal=state;velocity=0;wish(false);labels();
+  if(!state)effectAt=time+(reduce?0:.65);
+}
+function next(step){
+  if(viewer.open){focusIndex=cycle(focusIndex+step,N);showCard()}
+  else selected=cycle(selected+step,N);
+  labels();
+}
+function gesture(type){
+  if(!hand||info.open||share.open||closing)return;
+  // A close-up is latched until an intentional new pinch. A relaxed or
+  // curled hand must never both close the photo and collapse the gallery.
+  if(viewer.open){
+    if(type==='pinch')hideCard();
+    return;
+  }
+  if(type==='pinch'){
+    if(goal)openCard(selected);
+  }else if(type==='fist'){
+    if(goal&&performance.now()-settledAt>350)setSpread(0);
+  }else{
+    if(type==='open')setSpread(1);
+    if(type==='left'||type==='right'){
+      const delta=type==='left'?1:-1;
+      if(goal)next(delta);else velocity=-delta*1.8;
+    }
+  }
+}
+function stopCamera(){
+  request?.abort();request=null;hand?.stop();hand=null;tracking=returning=false;
+  tracker.hidden=true;$('#tracker video').srcObject=null;
+  camera.setAttribute('aria-pressed','false');$('#camera span').textContent='开启手势';
+  clearTimeout(toastTimer);$('#notice').hidden=true;labels();
+}
+async function enableCamera(){
+  if(request||hand){stopCamera();return}
+  const task=new AbortController();request=task;wish(false);
+  $('#camera span').textContent='取消加载';
+  try{
+    const result=await startHands({
+      signal:task.signal,onGesture:gesture,onStatus:s=>note(s,62000),
+      onTracking:ok=>{tracking=ok;$('#tracker span').textContent=ok?(returning?'请回位':'已识别'):'请举手';labels()},
+      onSwipeLock:locked=>{
+        returning=locked;
+        $('#tracker span').textContent=tracking?(locked?'请回位':'已识别'):'请举手';
+        labels();
+      },
+      onError:e=>{stopCamera();note(e.message,6000)},
+      onStream:stream=>{const v=$('#tracker video');v.srcObject=stream;tracker.hidden=!stream;if(stream)v.play().catch(()=>{})}
+    });
+    if(request!==task){result.stop();return}
+    hand=result;camera.setAttribute('aria-pressed','true');$('#camera span').textContent='关闭手势';
+    note('手势已开启，试着张开手掌',2500);labels();
+  }catch(e){
+    if(request!==task)return;
+    stopCamera();note(e.message,6200);
+  }
+}
+function sizeCard(c){
+  const width=min(W*.909,(H-(H<560?149:202))*c.aspect,1100);
+  large.style.width=round(width+6)+'px';large.style.height=round(width/c.aspect+6)+'px';
+}
+function showCard(){
+  const c=album.cards[focusIndex];
+  sizeCard(c);large.classList.toggle('empty',!!c.blank);
+  full.hidden=!!c.blank;
+  if(c.blank)full.removeAttribute('src');
+  else{
+    full.alt='圣诞照片 '+c.id;full.src=c.elem.querySelector('img').src;
+    const pic=new Image();pic.onload=()=>{if(viewer.open&&c===album.cards[focusIndex])full.src=pic.src};
+    pic.src='./photos/'+c.id+'.jpg';
+  }
+  $('#number').textContent=(c.blank?'空白相纸 · ':'')+c.id+' / '+N;
+  if(hand)$('#number').textContent+='　再捏一次放回';
+}
+function flight(reverse){
+  if(reduce||!large.animate)return null;
+  const p=album.cards[focusIndex].elem.getBoundingClientRect();
+  const dx=p.width?p.left+p.width*.5-W*.5:0,dy=p.height?p.top+p.height*.5-H*.5:0;
+  const start='translate('+dx+'px,'+dy+'px) scale('+max(.09,p.width/large.offsetWidth)+') rotate(-5deg)';
+  return large.animate([{transform:start,opacity:.64},{transform:'none',opacity:1}],
+    {duration:reverse?220:330,direction:reverse?'reverse':'normal',easing:reverse?'ease-out':'cubic-bezier(.18,.78,.24,1)'});
+}
+let closing=false;
+function openCard(i){
+  if(viewer.open||closing)return;
+  focusIndex=i;entrance=1;wish(false);velocity=0;labels();
+  viewer.showModal();showCard();flight(false);
+}
+async function hideCard(){
+  if(closing||!viewer.open)return;
+  closing=true;
+  const anim=flight(true);if(anim)await anim.finished.catch(()=>{});
+  viewer.close();closing=false;settledAt=performance.now();
+}
+function replay(){
+  info.close();wish(false);entrance=reduce?1:0;angle=velocity=goal=spread=0;effectAt=-100;labels();
+}
+function events(){
+  toggle.onclick=()=>setSpread(1-goal);
+  camera.onclick=enableCamera;
+  $('#replay').onclick=replay;
+  $('#how').onclick=()=>info.showModal();
+  $('#shareBtn').onclick=()=>{share.showModal();$('#copy').textContent='复制链接'};
+  $('#link').value=settings.publicURL;
+  $('#copy').onclick=async()=>{
+    let ok=false;
+    try{await navigator.clipboard.writeText(settings.publicURL);ok=true}
+    catch{const field=$('#link');field.focus();field.select();field.setSelectionRange(0,field.value.length);ok=document.execCommand('copy')}
+    $('#copy').textContent=ok?'链接已复制':'长按上方链接复制';
+  };
+  $('#previous').onclick=()=>next(-1);$('#next').onclick=()=>next(1);
+  document.querySelectorAll('dialog').forEach(d=>{
+    const close=()=>d===viewer?hideCard():d.close();
+    d.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);
+    d.addEventListener('click',e=>{
+      if(e.target.classList.contains('focuswrap'))close();
+      if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}
+    });
+  });
+  viewer.addEventListener('cancel',e=>{e.preventDefault();hideCard()});
+  let swipe=null;
+  large.onpointerdown=e=>{swipe=e.clientX;large.setPointerCapture(e.pointerId)};
+  large.onpointerup=e=>{if(swipe!==null&&abs(e.clientX-swipe)>35)next(e.clientX<swipe?1:-1);swipe=null};
+  large.onpointercancel=()=>swipe=null;
+  document.addEventListener('keydown',e=>{
+    if(info.open||share.open||closing)return;
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      e.preventDefault();const delta=e.key==='ArrowLeft'?-1:1;
+      if(viewer.open||goal)next(delta);else velocity=delta*2;
+    }
+    if(e.key==='Escape'&&!viewer.open)setSpread(0);
+    if(e.key==='Enter'&&goal&&!dialogOpen()&&document.activeElement===document.body)openCard(selected);
+  });
+  let ignoreClick=false;
+  scene.onpointerdown=e=>{
+    if(!e.isPrimary)return;
+    ignoreClick=false;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,previous:e.clientX,last:e.timeStamp,moved:false};
+    e.target.setPointerCapture(e.pointerId);velocity=0;
+  };
+  scene.onpointermove=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>8)drag.moved=true;
+    if(!drag.moved)return;
+    if(entrance<1){entrance=1;labels()}
+    wish(false);ignoreClick=true;
+    const delta=e.clientX-drag.previous;
+    if(goal){
+      if(abs(e.clientX-drag.x)>max(38,min(75,W*.14))){
+        next(e.clientX<drag.x?1:-1);drag.x=e.clientX;
+      }
+    }else{
+      angle+=delta*4/unit;
+      velocity=max(-3,min(3,delta*2600/(unit*max(8,e.timeStamp-drag.last))));
+    }
+    drag.previous=e.clientX;drag.last=e.timeStamp;
+  };
+  scene.onpointercancel=scene.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null};
+  scene.onclick=e=>{
+    if(ignoreClick&&e.detail){ignoreClick=false;return}
+    if(entrance<1){entrance=1;labels();return}
+    const b=e.target.closest('.photo');
+    if(b)openCard(Number(b.dataset.index));
+    else if(!goal)setSpread(1);
+  };
+  window.addEventListener('pagehide',stopCamera);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&(request||hand))stopCamera()});
+  window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(resize,88)});
+}
+const flakes=Array.from({length:195},(_,i)=>[Math.random(),Math.random(),.3+Math.random()**2*1.55,Math.random()*6.28]);
+function snowfall(t){
+  const g=snow.getContext('2d');g.clearRect(0,0,W,H);
+  g.fillStyle='#eefaff';
+  const count=min(flakes.length,round(W*H/1900));
+  for(let i=0;i<count;i++){
+    const [a,b,r,v]=flakes[i],y=(b*H+t*(3+7*r))%H;
+    const x=a*W+sin(v+t*.55)*r*6;
+    g.globalAlpha=(.33+.22*sin(v+t*.8))*(y<H*.12?.6:1);
+    g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
+  }
+}
+function resize(){
+  W=app.clientWidth;H=app.clientHeight;
+  const factor=min(2,1450/max(W,H),window.devicePixelRatio||1);
+  sky.width=round(W*factor);sky.height=round(H*factor);paintSky(sky);
+  snow.width=round(W*factor);snow.height=round(H*factor);snow.getContext('2d').scale(factor,factor);
+  topEdge=$('.headline').getBoundingClientRect().bottom+max(8,H*.02);
+  bottomEdge=$('#prompt').getBoundingClientRect().top-max(14,H*.026);
+  base=min(H*.798,bottomEdge-3);
+  unit=min((base-topEdge)/1.118,W/ .88);
+  if(base-topEdge>unit*1.2)base-=.38*(base-topEdge-unit*1.14);
+  Object.assign($('#ground').style,{width:unit*.98+'px',height:unit*.132+'px',left:'50%',top:base+'px'});
+  Object.assign(still.style,{width:unit+'px',height:unit*1.2+'px',left:'50%',top:base-unit*.54+'px'});
+  dpr=min(window.devicePixelRatio||1,1.75,Math.sqrt(2100000/W/H));
+  tree?.resize(W,H,base,unit,dpr);
+  album.setLayout(W,H,unit,base,topEdge,bottomEdge);
+  if(viewer.open)sizeCard(album.cards[focusIndex]);
+}
+function fallback(){
+  tree=null;world.hidden=true;still.hidden=false;
+}
+function frame(now){
+  requestAnimationFrame(frame);
+  const elapsed=now-prev;
+  if(document.hidden||dialogOpen()||elapsed<(reduce?33:16))return;
+  const dt=min(.2,elapsed/1000);prev=now;
+  if(!dialogOpen()){
+    time+=dt;
+    if(!drag&&!goal){
+      angle+=dt*(velocity+(reduce?0:.085));velocity*=Math.exp(-dt*3.1);
+    }
+    if(entrance<1){
+      entrance=min(1,entrance+dt/6.1);
+      if(entrance===1)labels();
+    }
+    if(spread!==goal){
+      spread+=Math.sign(goal-spread)*min(abs(goal-spread),reduce?1:dt/.78);
+      if(abs(spread-goal)<.001){spread=goal;if(!goal)wish(true)}
+    }
+  }
+  const d=ease(spread),arrival=ease((entrance-.525)/.425),t=reduce?0:time;
+  const flash=reduce?0:max(Math.exp(-((time-effectAt)**2)/.12),Math.exp(-(((entrance-.918)/.032)**2)));
+  if(tree){
+    tree.draw(t,angle,d,arrival,flash);
+    if(!dialogOpen()&&dpr>1.1){
+      slow=elapsed>40?slow+1:max(0,slow-1);
+      if(slow>10){dpr=1;tree.resize(W,H,base,unit,dpr)}
+    }
+  }else{still.style.opacity=(1-d)*arrival;still.style.transform='translate(-50%,-50%) scale('+(1-.7*d)+')'}
+  album.render(t,angle,d,entrance,selected,dt,reduce);snowfall(t);
+  if(!reduce&&entrance<1)lightSpiral(snow.getContext('2d'),W,base,unit,entrance);
+  $('#ground').style.opacity=String((1-d)*arrival);
+}
+async function init(){
+  const res=await fetch('./photos/manifest.json');if(!res.ok)throw Error('manifest');
+  album=makeAlbum(await res.json(),settings.count,$('#photos'));N=album.cards.length;
+  const greeting=$('#greeting');
+  const name=document.createElement('b');name.textContent=settings.recipient;
+  greeting.append(name,settings.wish+' '+settings.signature);
+  tree=await sceneReady;
+  world.addEventListener('webglcontextlost',fallback);
+  if(!tree)fallback();
+  entrance=reduce?1:0;events();labels();resize();
+  document.fonts.ready.then(resize);
+  await Promise.race([Promise.allSettled(album.cards.filter(c=>!c.blank).map(c=>c.elem.querySelector('img').decode())),new Promise(r=>setTimeout(r,1400))]);
+  prev=performance.now();
+  requestAnimationFrame(frame);
+}
+init().catch(err=>{console.error(err);prompt.textContent='加载未完成，请刷新页面重试'});

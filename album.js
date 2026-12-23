@@ -1,0 +1,179 @@
+// Project photo positions against the same orthographic coordinates as the 3D scene.
+const {sin,cos,PI,min,max,abs,round}=Math;
+const tau=PI*2,lerp=(a,b,t)=>a+(b-a)*t,limit=t=>min(1,max(t,0));
+export const ease=t=>limit(t)**2*(3-2*limit(t));
+export const cycle=(n,length)=>(n%length+length)%length;
+export function makeAlbum(real,total,container){
+  const count=max(total,real.length);
+  const data=Array.from({length:count},(_,i)=>real[i]||{id:String(i+1).padStart(2,'0'),blank:true,w:3,h:4});
+  // Place at least one group photograph near the front of each tier.
+  const rings=[3,4,5,6,8,9,10],anchors=[];
+  for(const [j,n] of rings.entries()){
+    for(let k=0;k<n;k++){
+      const a=tau*k/n+(j%2?-.38:.24);
+      anchors.push({angle:a,y:.814-j*.119+.023*sin(a*1.9+j),r:.098+j*.042,high:k===0||k===Math.floor(n/2)||j===5&&k===7});
+    }
+  }
+  for(let i=45;i<count;i++)anchors.push({angle:i*2.4,y:.06+.79*(i*.618%1),r:.31-.21*(i*.618%1)});
+  const first=anchors.filter(p=>p.high),rest=anchors.filter(p=>!p.high);
+  const cards=data.map((item,i)=>{
+    const elem=document.createElement('button');
+    elem.className='photo'+(item.blank?' blank':'');
+    elem.type='button';elem.setAttribute('aria-label',item.blank?'空白相纸 '+item.id:'查看照片 '+item.id);
+    elem.dataset.index=i;
+    if(!item.blank){
+      const img=new Image();img.src='./photos/'+item.id+'-s.jpg';img.draggable=false;img.alt='';elem.append(img);
+    }
+    container.append(elem);
+    return {...item,elem,anchor:first[i]||rest[i-first.length],aspect:item.w/item.h};
+  });
+  // Keep real photos visible around the focus even while browsing empty cards.
+  const neighbors=count===45?[1,14,2,-15,3,16,4,-1,-14,-2,15,-3,-16,-4]:[1,2,3,4,5,6,7,-7,-6,-5,-4,-3,-2,-1];
+  // Opening reels use intrinsic aspect ratios. Their path is measured once per
+  // layout, so switching orientation doesn't restart or desynchronise a row.
+  const rows=Array.from({length:3},(_,row)=>cards.filter((c,i)=>!c.blank&&i%3===row));
+  let layout,showReels;
+  function setLayout(w,h,unit,base,top,bottom){
+    const fieldH=bottom-top,panel=min(w*.95,fieldH*1.42);
+    const center=(top+bottom)/2;
+    layout={w,h,unit,base,center,panel,fieldH};
+    for(const c of cards){
+      const size=max(28,unit*.12),width=size*min(1,c.aspect),height=size*min(1,1/c.aspect);
+      c.width=width;c.height=height;c.renderScale=1;
+      c.elem.style.width=width+'px';c.elem.style.height=height+'px';
+    }
+    for(const [row,strip] of rows.entries()){
+      const height=min(fieldH*(row===1?.237:.21),w*(row===1?.284:.268));
+      let length=0;
+      for(const card of strip){
+        const width=height*card.aspect;
+        card.offset=length+width/2;
+        card.reelScale=height/card.height;
+        length+=width+height*.113;
+      }
+      if(!strip.length)continue;
+      const inset=min((strip[strip.length-1].offset-strip[0].offset)*.18,height*.46);
+      for(const card of strip){
+        card.period=length;
+        card.from=strip[0].offset+inset;
+        card.to=strip[strip.length-1].offset-inset;
+      }
+    }
+  }
+  function render(t,angle,d,entrance,index,dt,reduce){
+    const {w,h,unit,base,center,panel,fieldH}=layout;
+    const intro=!reduce&&entrance<1,reels=intro&&entrance<.7;
+    if(reels!==showReels){container.classList.toggle('reel',reels);showReels=reels}
+    // Ease travelling rows to a stop before turning them into individual
+    // trajectories. A wrapped card must remain invisible at both seam edges.
+    const brake=limit((entrance-.354)/.092);
+    const scroll=min(entrance,.354)+.092*brake*(1-brake/2);
+    let i=0;
+    for(const c of cards){
+      const a=c.anchor.angle+angle,depth=cos(a),ratio=.88+.14*depth;
+      const tx=w/2+unit*c.anchor.r*sin(a);
+      const ty=base-unit*c.anchor.y+2*sin(t*1.13+i);
+      const treeAlpha=ease((depth-.19)/.38);
+      const rel=cycle(i-index+Math.floor(count/2),count)-Math.floor(count/2);
+      const j=neighbors.indexOf(rel);
+      const near=j!==-1||rel===0;
+      let x,y,s,alpha,tilt;
+      if(rel===0){
+        x=w/2;y=center;
+        s=min(panel*.49/c.width,fieldH*.36/c.height);
+        alpha=1;tilt=0;
+      }else if(near){
+        const u=tau*j/14-PI/2;
+        x=w/2+panel*.393*cos(u);
+        y=center+fieldH*.402*sin(u);
+        s=min(panel*.145/c.width,fieldH*.123/c.height);
+        alpha=1;tilt=sin(i*7.24)*.166;
+      }else{
+        const u=tau*cycle(rel,31)/31+.07*t;
+        x=w/2+panel*(.45+.09*sin(i*3))*cos(u);
+        y=center+fieldH*.475*sin(u);
+        s=.24;alpha=.22;tilt=sin(i)*.43;
+      }
+      const follow=c.px===undefined||d<.01||reduce?1:1-Math.exp(-dt*11);
+      c.px=lerp(c.px??x,x,follow);c.py=lerp(c.py??y,y,follow);c.ps=lerp(c.ps??s,s,follow);
+      c.pa=lerp(c.pa??alpha,alpha,follow);c.pr=lerp(c.pr??tilt,tilt,follow);
+      const bloom=sin(d*PI);
+      let left=lerp(tx,c.px,d)+bloom*unit*.13*sin(i*13.3);
+      let top=lerp(ty,c.py,d)+bloom*unit*.12*cos(i*8.1)+d*sin(t*.86+i)*2;
+      let rotation=lerp(.13*sin(i*2.78+1)+.022*sin(t+i),c.pr,d)+bloom*sin(i)*.42;
+      let zoom=lerp(ratio*(c.blank?.72:.94),c.ps,d);
+      let opacity=lerp(treeAlpha,c.pa,d);
+      let yaw=0,z=depth;
+      if(intro){
+        const row=i%3,seed=(i*.618034+.213)%1,level=c.anchor.y;
+        const start=c.blank?.562+.162*level+.064*seed:.389+.064*seed+.015*(2-row);
+        const end=.79+.166*level+.036*seed;
+        const flight=limit((entrance-start)/(end-start)),settle=ease((flight-.51)/.49);
+        const turn=a-(end-entrance)*17.6*(1-settle);
+        const front=cos(turn),lift=ease((flight-.15)/.85);
+        const radius=lerp(.061+seed*.13,c.anchor.r,settle)+sin(PI*flight)*.101;
+        const orbitX=w*.5+unit*radius*sin(turn);
+        const orbitY=base-unit*lerp(.032+.27*seed,level,lift)+unit*.055*front*(1-lift);
+        const arcSize=(.74+.21*front)*(c.blank?.54:.93);
+        const arcAlpha=(.60+.40*front)*(c.blank?.53:1);
+        const dive=c.blank?1:ease((entrance-start)/.173);
+        let reelX=0,reelY=0,reelSize=0,reelAlpha=0,reelTilt=0;
+        if(!c.blank&&dive<1){
+          const stride=c.reelScale*c.height;
+          const firstBeat=.076+.015*row;
+          const centerX=lerp(c.from,c.to,(scroll-firstBeat)/(.4-firstBeat));
+          const offset=(cycle(c.offset-centerX+c.period*.5,c.period)-.5*c.period)*(row===1?-1:1);
+          const edge=limit(abs(offset)/min(w*.58,c.period*.5));
+          const direction=row===0?-1:1;
+          const rise=ease((entrance-.017*row)/.069);
+          reelX=w*.5+offset;
+          reelY=center+(row-1)*min(fieldH*.291,w*.395)+
+            stride*(.22*(1-rise)-direction*.158*edge*edge+.024*sin(entrance*10+i));
+          reelSize=c.reelScale*(1-.117*edge*edge)*(.91+.09*rise);
+          reelTilt=-direction*.102*edge*Math.sign(offset)+.018*sin(i+entrance*8);
+          reelAlpha=rise*ease((c.period*.5-abs(offset))/(stride*.55))*(1-.25*edge**2);
+          yaw=.42*edge*Math.sign(offset)*(1-dive);
+        }
+        const capture=sin(PI*dive);
+        left=lerp(lerp(reelX,orbitX,dive)+capture*unit*.071*sin(i*7),tx,settle);
+        top=lerp(lerp(reelY,orbitY,dive)-capture*unit*(.054+.11*seed),ty,settle);
+        rotation=lerp(lerp(reelTilt,-.35*sin(turn),dive),rotation,settle);
+        yaw+=sin(turn)*sin(PI*flight)*.81;
+        zoom=lerp(lerp(reelSize,arcSize,dive),zoom,settle);
+        opacity=lerp(lerp(reelAlpha,arcAlpha,dive),opacity,settle);
+        if(c.blank)opacity*=ease(flight/.35);
+        z=lerp(lerp(.76+.2*seed,front,dive),depth,settle);
+      }
+      const active=rel===0&&d>.65;
+      if(c.active!==active){c.elem.classList.toggle('chosen',active);c.active=active}
+      const visible=opacity>.025;
+      if(c.visible!==visible){c.visible=visible;c.elem.hidden=!visible}
+      if(visible){
+        const alphaKey=opacity.toFixed(3),layer=active?100:round(20+z*10+(near?d*40:0));
+        if(c.alphaKey!==alphaKey){c.elem.style.opacity=alphaKey;c.alphaKey=alphaKey}
+        if(c.layer!==layer){c.elem.style.zIndex=String(layer);c.layer=layer}
+        if(reels&&!c.blank){
+          if(!c.glint){c.elem.style.backgroundSize='225% 100%';c.glint=true}
+          c.elem.style.backgroundPositionX=round(50+49*sin(entrance*18+i*2.39))+'%';
+        }else if(c.glint){
+          c.elem.style.backgroundSize=c.elem.style.backgroundPositionX='';c.glint=false;
+        }
+        const pickable=(d>.55?near:opacity>.58)&&entrance>.89;
+        if(c.pickable!==pickable){
+          c.elem.style.pointerEvents=pickable?'auto':'none';
+          c.elem.tabIndex=pickable?0:-1;c.pickable=pickable;
+        }
+        const drawScale=reels&&!c.blank?c.reelScale:zoom>1.1?zoom:1;
+        if(c.renderScale!==drawScale){
+          c.elem.style.width=(c.width*drawScale).toFixed(1)+'px';
+          c.elem.style.height=(c.height*drawScale).toFixed(1)+'px';
+          c.renderScale=drawScale;
+        }
+        const transform='translate3d('+(left-c.width*drawScale/2).toFixed(2)+'px,'+(top-c.height*drawScale/2).toFixed(2)+'px,0) rotate('+rotation.toFixed(3)+'rad) '+(yaw?'perspective(720px) rotateY('+yaw.toFixed(3)+'rad) ':'')+'scale('+(zoom/drawScale).toFixed(4)+')';
+        if(c.transform!==transform){c.elem.style.transform=transform;c.transform=transform}
+      }
+      i++;
+    }
+  }
+  return {cards,setLayout,render};
+}
