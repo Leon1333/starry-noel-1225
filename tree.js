@@ -1,3 +1,4 @@
+import {makeDust} from './dust.js';
 import * as T from './vendor/three.module.min.js';
 
 // One world unit equals the height of the branches. The camera looks down the -Z axis.
@@ -52,7 +53,7 @@ function pine(){
         vec4 v=modelViewMatrix*vec4(position,1.);
         float rim=0.74+0.26*sin(position.y*63.+position.x*16.);
         level=position.y;
-        vColor=color*rim+vec3(0.003,0.043,0.048);
+        vColor=color*vec3(1.66,.85,.62)*rim+vec3(.012,.047,.032);
         gl_Position=projectionMatrix*v;
       }`,
     fragmentShader:`varying vec3 vColor;varying float level;uniform float growth;
@@ -65,79 +66,99 @@ function pine(){
   return new T.Mesh(geometry(pos,{color:[color,3]}),material);
 }
 function crown(){
+  // Each ray has two polished facets and a gold bevel around the edge.
   const xyz=[],colors=[],v=[];
   for(let j=0;j<10;j++){
-    const a=j*PI/5,r=j%2?.027:.061;
+    const a=j*PI/5,r=j%2?.035:.079;
     v.push([sin(a)*r,cos(a)*r,0]);
   }
-  const palette=[[1,.98,.77],[.95,.56,.13],[1,.85,.43],[1,.7,.2]];
+  const honey=[1,.67,.23],pale=[1,.985,.8],amber=[.83,.38,.08];
   for(let j=0;j<10;j++){
-    xyz.push(0,0,.024,...v[j],...v[(j+1)%10]);
-    colors.push(1,1,.93,...palette[j%4],...palette[j%4]);
+    const a=v[j],b=v[(j+1)%10],l=a.map(n=>n*.91),r=b.map(n=>n*.91);
+    xyz.push(0,0,.034,...l,...r,...l,...r,...a,...a,...r,...b);
+    colors.push(1,1,.965,...(j%2?honey:pale),...(j%2?amber:honey),...honey,...honey,...pale,...pale,...honey,...pale);
   }
   const m=new T.Mesh(geometry(xyz,{color:[colors,3]}),new T.ShaderMaterial({
     side:T.DoubleSide,vertexColors:true,
     vertexShader:'varying vec3 c;void main(){c=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader:'varying vec3 c;void main(){gl_FragColor=vec4(c,1.);}'
   }));
-  m.position.y=1.045;
+  m.position.y=1.046;
   return m;
 }
+
 function ornaments(uniforms,solid){
-  const rng=generator(solid?881:9),pos=[],rgb=[],info=[],flight=[];
+  const rng=generator(solid?884:94),pos=[],rgb=[],info=[],flight=[];
   const add=(x,y,z,size,col,type,phase=rng()*tau)=>{
     pos.push(x,y,z);rgb.push(...col);info.push(size,type,phase);
-    const a=rng()*tau,r=pow(rng(),.53)*.56;
-    flight.push(sin(a)*r,cos(a)*r,rng()-.5);
+    // Two diffuse arms, heavier at the far edge. Leave the print in focus.
+    const radius=Math.pow(rng(),.66),angle=(rng()<.5?0:PI)+radius*6.3+1.36*(rng()+rng()-1);
+    flight.push(angle,.225+radius*.45,rng()-.5);
   };
-  const gold=[1,.54,.13],light=[1,.82,.45],white=[.73,.9,1];
-  for(let j=0;j<(solid?124:1400);j++){
-    const b=Math.sqrt(rng()),rad=(.04+.341*b)*(.86+.17*rng()),a=tau*rng(),s=rng();
-    const col=solid?(s<.48?[.94,.066,.11]:s<.86?[1,.64,.19]:white):(s<.48?gold:s<.85?light:s<.96?white:[1,.125,.048]);
-    add(sin(a)*rad,.99-b*.954,cos(a)*rad,solid?.011+.023*rng():.012+.063*pow(rng(),2.8),col,solid?3:s>.94?1:0);
-  }
-  if(!solid){
-    for(let i=0;i<=2150;i++){
-      const t=i/2150,a=t*5.1*tau+1.12,r=.079+.344*t;
-      const big=i%40===0;
-      add(r*sin(a),.969-t*.91-.026*cos(a),r*cos(a),big?.066:i%8?.012:.026,big?light:gold,big?1:2,t);
+  const gold=[1,.56,.15],light=[1,.795,.396],ivory=[1,.92,.76],ice=[.69,.87,1];
+  const red=[.9,.063,.128],crimson=[.64,.026,.08];
+  if(solid){
+    // Size and angle jitter break up the regimented rows of baubles.
+    for(let row=0;row<11;row++){
+      const b=(row+.5)/11,n=4+Math.floor(b*21);
+      for(let j=0;j<n;j++){
+        const a=(j+row*.435+rng()*.43)/n*tau;
+        const r=(.044+.317*b)*(.987+.08*rng()),s=rng();
+        const ball=s<.21?red:s<.33?crimson:s<.45?ivory:s<.78?gold:light;
+        add(sin(a)*r,.978-b*.936+.046*(rng()-.5),cos(a)*r,(.018+.027*rng()**1.3)*(.72+.38*b),ball,3);
+      }
     }
-    for(let j=0;j<390;j++){
-      const y=rng(),a=tau*rng(),r=.06+.38*(1-y)+.13*rng();
-      add(sin(a)*r,y,cos(a)*r,.003+.018*rng(),rng()<.56?gold:white,4);
+  }else{
+    for(let j=0;j<3850;j++){
+      const b=Math.sqrt(rng()),rad=(.039+.336*b)*(.72+.32*rng()),a=tau*rng(),s=rng();
+      const col=s<.49?gold:s<.84?light:s<.955?ivory:s<.982?ice:[1,.183,.063];
+      const bright=rng();
+      add(sin(a)*rad,.986-b*.952,cos(a)*rad,.006+.032*bright**3+(bright>.981?.046:0),col,bright>.981?1:0);
     }
-    add(0,1.045,0,.32,[1,.54,.15],5);
-    add(0,1.045,.03,.195,[1,.86,.43],6);
+    for(let j=0;j<970;j++){
+      const y=rng(),a=tau*rng(),r=.05+.349*(1-y)+.13*rng()**2;
+      add(sin(a)*r,y,cos(a)*r,.003+.016*rng()**2,rng()<.69?light:ice,4);
+    }
+    // The crown's aura sits just in front of the facets.
+    add(0,1.046,.083,.36,[1,.47,.13],5);
+    add(0,1.046,.086,.314,[1,.88,.52],6);
   }
   const material=new T.ShaderMaterial({uniforms,transparent:true,depthWrite:solid,depthTest:true,
     premultipliedAlpha:!solid,blending:solid?T.NormalBlending:T.AdditiveBlending,
     vertexShader:`
       attribute vec3 tint,info,flight;
-      uniform float clock,scale,scatter,aspect,arrival,flash;
+      uniform float clock,scale,scatter,aspect,arrival,flash,center,field;
       varying vec3 vTint;
       varying float vType,vAlpha;
       void main(){
         vType=info.y;
         vec4 p=modelViewMatrix*vec4(position,1.);
-        float time=clock,ang=info.z;
-        float mixRate=smoothstep(0.,.91,scatter);
+        float phase=info.z;
+        float s=smoothstep(0.,1.,scatter);
         float burst=sin(scatter*3.14159);
-        p.xy+=vec2(sin(ang+clock),cos(clock+ang))*burst*.17;
-        if(vType==4.) p.xy+=.023*vec2(sin(ang+clock*.5),cos(clock*.48+ang));
-        vec2 target=vec2(flight.x*aspect,flight.y*1.02+0.51);
-        target+=vec2(sin(time*.32+ang),cos(time*.5+ang))*.05;
-        p.xy=mix(p.xy,target,mixRate);
-        p.z=mix(p.z,flight.z-3.,mixRate);
-        float pulse=.84+.23*sin(time*(1.45+abs(flight.z)*2.)+ang*7.);
-        if(vType==2.||vType==1.)pulse+=1.45*pow(max(0.,cos(ang*6.283+time*2.3)),24.);
+        float az=flight.x+.115*clock+flight.z*.22*sin(.48*clock+phase);
+        float r=flight.y+.035*sin(clock*.55+phase*3.);
+        float distanceFromEye=sin(az)*.23+flight.z;
+        vec2 target=vec2(r*cos(az)*aspect,center+r*sin(az)*field);
+        target.x+=.069*aspect*sin(az)*sin(phase);
+        target.y+=.09*field*cos(az)*cos(phase);
+        if(vType==4.)p.xy+=.016*vec2(sin(phase+clock*.64),cos(clock*.48+phase));
+        p.xy=mix(p.xy,target,s)+vec2(sin(phase+5.*scatter),cos(phase+scatter*5.))*burst*(.08+.25*abs(flight.z));
+        p.z=mix(p.z,distanceFromEye-3.,s);
+        float pulse=.88+.26*sin(clock*(1.6+abs(flight.z)*3.)+phase*7.);
+        if(vType==1.)pulse+=1.23*pow(max(0.,cos(phase*6.283+clock*2.1)),24.);
         if(vType==3.)pulse=1.;
-        float a=smoothstep(0.,.22,arrival-position.y*.73);
-        if(vType>4.5)a*=1.-mixRate;
-        if(vType>4.5)pulse=1.+.1*cos(time*2.);
-        if(vType==3.)a*=.94;
-        vAlpha=(1.-mixRate*.25)*a;
-        vTint=tint*pulse*(1.+flash*1.6);
-        gl_PointSize=max(1.,info.x*scale*(1.+burst*.6+flash*.22)*(.45+.55*a));
+        float a=smoothstep(0.,.16,arrival-position.y*.81);
+        if(vType>4.5){
+          p.x=0.;p.z=-2.915;
+          a=smoothstep(.865,.956,arrival)*(1.-smoothstep(0.,.36,scatter));
+          pulse=.81+.1*cos(clock*1.9);
+        }
+        float dust=smoothstep(.23,.395,r)*(1.-smoothstep(.44,.725,r));
+        vAlpha=mix(1.,dust*(vType==3.?0.:.38),s)*a;
+        vTint=tint*pulse*(1.+flash*.89);
+        float shrink=mix(1.,vType==3.?0.:.48+.29*distanceFromEye,s);
+        gl_PointSize=max(1.,info.x*scale*shrink*(1.+burst*.64+flash*.13)*(.5+.5*a));
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:`
@@ -150,47 +171,58 @@ function ornaments(uniforms,solid){
         float r=sqrt(q);
         if(vType==3.){
           vec3 n=vec3(d.x,-d.y,sqrt(1.-q));
-          float diff=max(0.,dot(n,normalize(vec3(-.4,.8,.48))));
-          float spec=pow(max(0.,dot(n,normalize(vec3(-.34,.51,.8)))),35.);
-          vec3 c=vTint*(.39+diff*.66+.36*pow(q,5.))+spec*.95;
-          c+=vec3(.3,.17,.09)*smoothstep(.85,1.,-n.y)+vec3(.14,.19,.23)*pow(max(0.,n.y),8.);
+          float top=dot(n,normalize(vec3(-.55,.72,.36)));
+          float band=exp(-abs(n.y+.3+.16*n.x+.28*n.z)*21.);
+          float rim=pow(q,4.);
+          float glint=pow(max(0.,dot(n,normalize(vec3(-.36,.52,.81)))),43.);
+          vec3 c=vTint*(.27+.68*max(0.,top)+.54*rim+.35*band+.18*n.z);
+          c+=vec3(1.,.91,.72)*(glint*1.51+band*.24+.34*pow(max(0.,-n.x),6.)+.17*rim);
+          c+=vec3(.56,.71,1.)*pow(max(0.,dot(n,normalize(vec3(.68,.25,.23)))),14.)*.61;
+          c+=vec3(.42,.20,.036)*smoothstep(.64,.94,-n.y);
           gl_FragColor=vec4(c,vAlpha);
         }else{
-          float intensity=.64*exp(-r*4.2)*(1.-q)+1.32*exp(-q*57.);
-          if(vType==2.)intensity*=.79;
-          if(vType==4.)intensity*=.72;
-          if(vType==1.||vType==6.)intensity+=.63*exp(-min(abs(d.x),abs(d.y))*64.)*(1.-r);
-          if(vType==5.)intensity=.37*exp(-q*5.2)*(1.-q);
-          if(vType==6.)intensity*=.68;
-          vec3 glow=(vTint*intensity+vec3(.48,.46,.34)*exp(-q*170.))*vAlpha;
-          gl_FragColor=vec4(glow,min(1.,max(glow.r,max(glow.g,glow.b))*.77));
+          float intensity=.61*exp(-r*4.6)*(1.-q)+1.25*exp(-q*41.);
+          if(vType==2.)intensity*=.56;
+          if(vType==4.)intensity*=.76;
+          if(vType==1.||vType==6.){
+            intensity+=.81*exp(-min(abs(d.x),abs(d.y))*65.)*(1.-r);
+            intensity+=.26*exp(-abs(abs(d.x)-abs(d.y))*38.)*(1.-r)*(1.-r);
+          }
+          if(vType==5.)intensity=.32*exp(-q*3.8)*(1.-q);
+          if(vType==6.)intensity*=.64;
+          vec3 glow=(vTint*intensity+vec3(.47,.43,.28)*exp(-q*122.))*vAlpha;
+          gl_FragColor=vec4(glow,min(1.,max(glow.r,max(glow.g,glow.b))*.73));
         }
       }`
   });
   const obj=new T.Points(geometry(pos,{tint:[rgb,3],info:[info,3],flight:[flight,3]}),material);
-  obj.frustumCulled=false;obj.renderOrder=solid?1:2;
+  obj.frustumCulled=false;obj.renderOrder=solid?2:3;
   return obj;
 }
 export function createTree(canvas){
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false});
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
   camera.position.z=3;
-  const uni={};for(const k of ['clock','scale','scatter','aspect','arrival','flash'])uni[k]={value:0};
+  const uni={};for(const k of ['clock','scale','scatter','aspect','arrival','flash','center','field','opening','afterglow','music'])uni[k]={value:0};
   const needles=pine(),star=crown(),baubles=ornaments(uni,true),sparks=ornaments(uni,false);
-  scene.add(needles,baubles,sparks,star);
-  function resize(w,h,base,unit,dpr){
+  const cloud=makeDust(uni,generator(24433));
+  scene.add(needles,cloud,baubles,sparks,star);
+  function resize(w,h,base,unit,dpr,middle=h*.5,field=h*.71){
     renderer.setPixelRatio(dpr);renderer.setSize(w,h,false);
     camera.right=w*.5/unit;camera.left=-camera.right;
     camera.top=base/unit;camera.bottom=(base-h)/unit;
-    camera.updateProjectionMatrix();uni.scale.value=dpr*unit;uni.aspect.value=w/unit;
+    camera.updateProjectionMatrix();uni.scale.value=dpr*unit;uni.aspect.value=Math.min(w/unit,1.89);
+    uni.center.value=(base-middle)/unit;uni.field.value=field/unit;
   }
-  function draw(time,yaw,spread,arrival,flash){
+  function draw(time,yaw,spread,arrival,flash,opening=1,afterglow=10,pulse=0){
+    uni.music.value=pulse;
+    uni.opening.value=opening;uni.afterglow.value=afterglow;
     uni.clock.value=time;uni.scatter.value=spread;uni.arrival.value=arrival;uni.flash.value=flash;
-    needles.rotation.y=baubles.rotation.y=sparks.rotation.y=yaw;
+    cloud.rotation.y=needles.rotation.y=baubles.rotation.y=sparks.rotation.y=yaw;
     const amount=clamp(1-spread*1.2)*clamp(arrival*5.);
     needles.material.uniforms.growth.value=arrival;
     needles.visible=amount>.005;needles.scale.set(amount,amount,amount);
-    star.visible=spread<.82&&arrival>.85;star.scale.setScalar((1-spread)*clamp((arrival-.85)/.13)*(1+flash*.19));
+    star.visible=spread<.5&&arrival>.85;star.scale.setScalar((1-spread)*clamp((arrival-.85)/.13)*(1+flash*.19));
     star.rotation.y=sin(time*.75)*.35;
     renderer.render(scene,camera);
   }

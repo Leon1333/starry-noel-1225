@@ -8,7 +8,7 @@ export function paintSky(canvas) {
     seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   }
-  const {sin,cos,pow,abs,exp,floor,min,max} = Math;
+  const {sin,cos,pow,abs,exp,floor,round,min,max} = Math;
   const sq = n => n*n;
   const field = Float32Array.from({length:512}, rand);
   function noise(n) {
@@ -39,87 +39,127 @@ export function paintSky(canvas) {
   p.save();
   p.setTransform(canvas.height/1000,0,0,canvas.height/1000,0,0);
   p.globalAlpha=1;p.globalCompositeOperation='source-over';
-  p.fillStyle=vertical(0,748,'#030816','#081427','#0a1a32','#0c213e','#182e4f','#354967');
+  const mix=(a,b,k)=>a+(b-a)*k;
+  const limit=x=>min(1,max(0,x));
+  const wide=limit((W-480)/900), px=canvas.height/1000;
+  const shore=740;
+  const dust=Float32Array.from({length:128*128},rand);
+  function grain(x,y){
+    const i=floor(x),j=floor(y),u=x-i,v=y-j;
+    const a=i&127,b=(i+1)&127,c=(j&127)<<7,d=((j+1)&127)<<7;
+    return mix(mix(dust[c+a],dust[c+b],u),mix(dust[d+a],dust[d+b],u),v);
+  }
+  function line(x,y,u,v,color,size){
+    p.beginPath();p.moveTo(x,y);p.lineTo(u,v);p.lineWidth=size;p.strokeStyle=color;p.stroke();
+  }
+  function shape(color,...points){
+    p.beginPath();
+    for(let k=0;k<points.length;k+=2)p.lineTo(points[k],points[k+1]);
+    p.closePath();p.fillStyle=color;p.fill();
+  }
+  function texture(w,h,paint){
+    const layer=document.createElement('canvas');
+    layer.width=w;layer.height=h;
+    const q=layer.getContext('2d'),image=q.createImageData(w,h);
+    paint(image.data,w,h);q.putImageData(image,0,0);
+    return layer;
+  }
+  // Sky. The lower edge of a curtain twists more sharply than its soft
+  // upper rays. The dust lane crosses the two folds diagonally.
+  p.fillStyle=vertical(0,715,'#02081a','#071531','#0c1f42','#143159','#385583','#635979');
   p.fillRect(0,0,W,1000);
-  haze(W*.12,565,W*.52,340,'#4366988d');haze(W*.89,542,W*.4,346,'#445397a1');
-
-  // Draw the curtains into a small texture. Columns sample a shared wavy arc
-  // with height, hue and falloff evolving along it.
-  const air=document.createElement('canvas');
-  const width=air.width=min(1120,Math.ceil(W*.71)),height=air.height=408;
-  const q=air.getContext('2d'), image=q.createImageData(width,height), bytes=image.data;
-  for(let y=0;y<height;y++){
-    const v=y/height, fade=min(1,(1-v)*6,v*11);
-    for(let x=0,i=y*width*4;x<width;x++,i+=4){
-      const u=x/width;
-      const bend=u+(v-.38)*(.38-u*.48)+.035*sin(8*v+u*5)+.013*sin(9*v-6*u);
-      const base=.47+.126*sin(7.2*bend-.4)+.055*sin(11*bend+3)+.128*(drift(5*bend)-.5);
-      const h=v-base, h2=h+.15+.074*sin(9*bend+2);
-      const ribs=.52+.35*drift(bend*72)+.13*noise(bend*290);
-      const veil= exp(-sq(h/(h<0?.146:.047)))+.37*exp(-sq((h-.014)/.018));
-      const violet=exp(-sq(h2/(h2<0?.158:.04)))+.28*exp(-sq(h/.2));
-      const strength=fade*ribs*(.38+.66*sq(cos((u+.15)*3.94)))*(.55+.52*noise(bend*17));
-      bytes[i]=strength*(violet*49+veil*6);
-      bytes[i+1]=strength*(violet*31+veil*91);
-      bytes[i+2]=strength*(violet*91+veil*70);
-      bytes[i+3]=255;
+  const sky=texture(min(802,Math.ceil(W*.68)),296,(pixels,w,h)=>{
+    for(let y=0;y<h;y++){
+      const v=y/h,fade=limit(min((1-v)*8,v*9));
+      const skew=sin(v*9.5)*.019;
+      for(let x=0,i=y*w*4;x<w;x++,i+=4){
+        const u=x/w;
+        const b=u+(v-.4)*(.41-.75*u)+skew+.014*sin(7.5*u+v*5.9);
+        const edge=.395+.132*sin(7.4*b-.58)+.094*cos(10.9*b-1.38)+.10*(drift(b*5)-.5);
+        const d=v-edge,fold=d-.085*sin(b*11.2+1)-.055;
+        const ribs=.5+.39*drift(b*57)+.14*noise(b*306);
+        const thick=exp(-sq(d/(d<0?.215:.045)));
+        const silk=exp(-sq((d+.022)/.038))+.63*exp(-sq(fold/(fold<0?.12:.019)));
+        const violet=exp(-sq((d+.166)/.15))+.48*exp(-sq(fold/.22));
+        const energy=fade*ribs*(.22+.84*sq(cos(u*3.45-.04)))*(.64+.60*noise(b*9));
+        const lane=abs(v-.69+u*.64-.094*noise(5*u));
+        const mist=fade*exp(-sq(lane/.19))*(.58*grain(12*u,9*v)+.32*grain(29*u,23*v)+.18*grain(127*u,91*v));
+        const lum=max(0,mist-.18);
+        pixels[i]=energy*violet*29+lum*33;
+        pixels[i+1]=energy*(violet*22+thick*88+silk*36)+lum*54;
+        pixels[i+2]=energy*(violet*58+thick*39+silk*15)+lum*81;
+        pixels[i+3]=255;
+      }
     }
-  }
-  q.putImageData(image,0,0);
-  p.globalCompositeOperation='lighter';p.drawImage(air,0,0,W,570);
-  p.globalCompositeOperation='source-over';
-  haze(W*.5,358,Math.min(475,W*.62),370,'#00091984');
-  // Hazy stellar dust, clustered around a tilted arc.
-  for(let i=0;i<W*.86;i++){
-    const u=rand(),x=u*W,y=483-424*u+104*(drift(x*.012)-.5)+95*(rand()+rand()+rand()-1.5);
-    const s=rand()*21+3;
-    haze(x,y,s,s,rand()>.44?'#7bacdb09':'#a9a5ff09');
-  }
-  for(let i=0;i<W*3.15;i++){
-    const x=rand()*W, y=i<W*1.5?rand()*688:483-424*x/W+122*(drift(x*.012)-.5)+103*(rand()+rand()+rand()-1.5);
-    const size=.39+pow(rand(),5)*1.13;
-    p.globalAlpha=(.15+.71*rand())*min(1,abs(y-80)*.01+abs(x-W*.5)*.004+.16);
-    if (size>1.4 && rand()>.59)star(x,y,size);
+  });
+  p.globalCompositeOperation='lighter';p.drawImage(sky,0,0,W,620);p.globalCompositeOperation='source-over';
+  haze(W*.5,322,min(494,W*.6),393,'#00081ca0');
+  haze(W*.15,563,W*.37,159,'#4f85bf78');haze(W*.83,510,W*.27,170,'#b2869961');
+  for(let i=0;i<W*4.2;i++){
+    const u=rand(),x=u*W;
+    const y=i<W*1.67?rand()*630:620*(.69-.64*u+.094*noise(5*u))+120*(rand()+rand()+rand()-1.5);
+    const s=.34+pow(rand(),8)*1.18;
+    p.globalAlpha=(.23+.73*rand())*min(1,abs(y-80)*.009+abs(x-W*.5)*.004+.15);
+    if(s>1.354&&rand()>.67)star(x,y,s);
     else{
-      p.fillStyle=rand()>.8?'#ffe3a9':'#dfedff';
-      p.fillRect(x,y,size,size);
+      p.fillStyle=rand()>.86?'#ffdfa8':'#e4f4ff';
+      p.fillRect(x,y,s,s);
     }
   }
   p.globalAlpha=1;
-  haze(W*.5,92,min(W,660)*.5,133,'#0408198c');
-  // Sharp mountain ridges with small snow-covered facets facing the sky.
-  function mountains(k,base,amp,shade,light){
-    const edge=[];
-    const count=Math.ceil(W/1.1);
-    p.fillStyle=shade;p.beginPath();p.moveTo(0,820);
-    for(let j=0;j<=count;j++){
-      const x=j*W/count;
-      const t=x*.0061+83*k;
-      const z=drift(t)*.66+noise(t*2)*.16+noise(t*6.8)*.13+noise(49*t)*.05;
-      const y=base-amp*z-76*sq(x/W*2-1)+2*(rand()-.5);
-      p.lineTo(x,y);edge.push(y);
-    }
-    p.lineTo(W,820);p.closePath();p.fill();
-    if(light){
-      p.save();p.clip();p.fillStyle=light;
-      for(let j=1;j<count;j++){
-        const x=j*W/count,y=edge[j], sl=edge[min(j+7,count)]-edge[max(j-7,0)];
-        if(sl<-.2&&rand()<.74)continue;
-        const d=max(3,3+sl*.66+noise(x*.21)*25+rand()*12);
-        const tilt=.2+1.16*noise(x*.041)-.86*noise(x*.067);
-        p.globalAlpha=.08+rand()*.25;
-        p.beginPath();p.moveTo(x-1,y-1);p.lineTo(x+4,y+1);
-        p.lineTo(x+tilt*d*.55+rand()*6,y+d*.4);
-        p.lineTo(x+tilt*d,y+d);
-        p.lineTo(x+tilt*d*.6-rand()*4,y+d*.66);
-        p.lineTo(x+tilt*d*.3,y+d*.4);p.fill();
+  haze(W*.5,80,min(W,675)*.5,145,'#03091c97');
+  // Snow-covered ridges. A small height field is sampled at three scales
+  // for the large shadow planes, ridgelines and fine rock striations.
+  function mountain(profile,k,shadow,snow,foot){
+    const start=408;
+    const map=texture(min(1580,Math.ceil(W*1.21)),327,(pixels,w,h)=>{
+      const ridge=new Float32Array(w);
+      let j=0;
+      for(let x=0;x<w;x++){
+        const u=.16*(1-wide)+x/w*(.68+.32*wide),t=x*W/w;
+        while(profile[j+2]<u)j+=2;
+        const level=mix(profile[j+1],profile[j+3],(u-profile[j])/(profile[j+2]-profile[j]));
+        const crags=38*(noise(k+t*.034)-.5)+19*(noise(k+t*.096)-.5)+8*(noise(t*.176)-.5)+5*rand();
+        ridge[x]=mix(579,level,.56+.44*wide)+crags*(.73+.27*wide);
       }
-      p.restore();
-    }
+      // A narrow screen compresses the horizontal profile. Round steep
+      // notches without blurring the highlights on the snow itself.
+      if(wide<.9){
+        const slopes=ridge.slice(),s=round(3+4*(1-wide));
+        for(let x=s;x<w-s;x++){
+          let smooth=0;
+          for(let j=-s;j<=s;j++)smooth+=slopes[x+j];
+          ridge[x]=mix(slopes[x],smooth/(2*s+1),.78*(1-wide));
+        }
+      }
+      const relief=(x,l)=>ridge[min(w-1,max(0,floor(x+l)))]-ridge[min(w-1,max(0,floor(x-l)))];
+      for(let x=0;x<w;x++){
+        const u=x/w,sign=u<.5?1:-1;
+        const tilt=(.29*sin(31*u+k)+.37*sin(u*13+k)-sign*.29)*w/W;
+        const y0=ridge[x]-start;
+        for(let y=max(0,Math.ceil(y0));y<h;y++){
+          const i=(y*w+x)*4,dist=y-y0;
+          const creep=grain(x*.017,y*.045);
+          const x1=x+tilt*dist+(creep-.5)*min(15,dist);
+          const n=grain(x1*.187,y*.1);
+          const slope=sign*(.035*relief(x1,17)+.042*relief(x1,6)+.055*relief(x1,2));
+          const reflect=limit(.42+.32*slope+(.5-creep)*.9+(n-.5)*.85+.26*rand());
+          const frost=limit(1.15-dist/132-.004*(y0-100)+(n-.5)*.72);
+          const sun=frost*(.12+.88*reflect*reflect);
+          const fog=limit((y+start-539)/161);
+          for(let ch=0;ch<3;ch++)pixels[i+ch]=mix(mix(shadow[ch],snow[ch],sun),foot[ch],fog);
+          pixels[i+3]=255;
+        }
+      }
+    });
+    p.drawImage(map,0,start,W,map.height);
   }
-  mountains(1,710,158,'#324666','#a3bed9');mountains(2,731,128,'#243a57','#7d9abd');
-  haze(W*.5,650,W*.79,116,'#5d759a70');
-  mountains(3,746,95,'#152c48');
+  mountain([0,526,.08,481,.18,560,.22,472,.27,557,.35,489,.44,580,.51,529,.64,587,
+    .75,496,.79,543,.9,450,1,551],64,[39,61,101],[159,189,222],[102,140,169]);
+  haze(W*.7,578,W*.9,79,'#a4bbec56');
+  mountain([0,599,.043,554,.068,581,.128,496,.156,555,.198,529,.256,588,.312,559,.405,645,
+    .537,601,.636,648,.72,555,.76,600,.824,494,.892,573,.938,521,1,588],131,[13,38,76],[133,174,214],[61,92,133]);
+  haze(W*.5,651,W*.85,77,'#859cd59c');
   function spruce(x,y,h,col){
     const w=h*(.105+.082*rand());
     p.fillStyle=col;p.beginPath();p.moveTo(x,y-h);
@@ -135,45 +175,206 @@ export function paintSky(canvas) {
     }
     p.fill();
   }
-  for(let k=0;k<3;k++){
-    const color=['#142944','#0f223a','#0b192e'][k];
-    const snow=['#456385','#344d70','#142844'][k];
-    const slope=x=>720+k*27+sin(5*x/W+k*5)*8-45*sq(2*x/W-1)-drift(.009*x+39*k)*25;
-    for(let x=-10;x<W+16;x+=1.4+k*.75){
-      const cut=k===2?min(1,.16+min(abs(x-W*.105),abs(x-W*.88))*0.025):1;
-      const height=cut*(12+34*rand())*(.63+.78*noise(x*.023))*(1+sq(x/W*2-1)*k*.67);
-      spruce(x,slope(x)+4,height,color);
+  function ridge(slope,color,treeColor,height){
+    for(let x=-5;x<=W+5;x+=1.42+height*.043){
+      const h=height*(.45+.8*rand())*(.42+.82*noise(x*.042));
+      spruce(x,slope(x)+3,h,treeColor);
     }
-    p.fillStyle=vertical(650,784,snow,color);p.beginPath();p.moveTo(0,875);
+    p.fillStyle=color;p.beginPath();p.moveTo(0,shore);
     for(let x=0;x<=W+1;x+=1)p.lineTo(x,slope(x));
-    p.lineTo(W,875);p.closePath();p.fill();
-    if(k===1)for(const f of [.105,.873,.906]){
-      const x=W*f,y=slope(x)+4,scale=f===.906?.62:1;
-      p.save();p.translate(x,y);p.scale(scale,scale);
-      haze(0,-2,22,11,'#feac616a');
-      p.fillStyle='#141e2d';p.fillRect(-8,-8,15,8);
-      p.beginPath();p.moveTo(-10,-7);p.lineTo(-4,-13);p.lineTo(5,-13);p.lineTo(10,-7);p.fill();
-      p.fillStyle='#798b9f';p.beginPath();p.moveTo(-3,-13);p.lineTo(6,-13);p.lineTo(10,-8);p.lineTo(1,-8);p.fill();
-      p.globalCompositeOperation='lighter';
-      for(const a of [-6,-2,3]){
-        p.fillStyle='#ffcb78';p.fillRect(a,-5,1.7,2.6);
-        haze(a,-4,5,5,'#ffa236a1');
-      }
-      p.restore();
+    p.lineTo(W,shore);p.closePath();p.fill();
+  }
+  ridge(x=>663-66*sq(x/W*2-1)-44*drift(x*.007),
+    vertical(563,687,'#12294b','#29476b','#456587'),'#162e51',14);
+  ridge(x=>696-43*sq(x/W*2-1)-44*drift(x*.01+12),
+    vertical(601,720,'#0a213e','#142f52','#37587c'),'#0f2442',28);
+  haze(W*.43,666,W*.76,46,'#9cbbe347');
+  ridge(x=>713-9*sq(x/W*2-1)-24*drift(x*.014+46),
+    vertical(661,734,'#223b5a','#122744','#1f3350'),'#081a31',38);
+  // Each side of the valley has its own shoreline, snow paths and clusters
+  // of chalets. The nearer village has a small candlelit bell tower.
+  const lights=[];
+  function chalet(x,y,size,church=false){
+    p.save();p.translate(x,y);
+    p.scale(church?size:size*(.81+rand()*.44)*(rand()>.58?1:-1),size);
+    const body=church?'#704c42':rand()>.42?'#493139':'#253048';
+    haze(0,0,33,5,'#020b1ad9');
+    haze(0,-6,38,22,'#ffa96244');
+    shape('#151c35',-15,1,-15,-12,-7,-23,14,-15,14,1);
+    shape(body,-14,0,-14,-13,-6,-22,2,-13,2,0);
+    const peak=church?-23:-20-rand()*7;
+    const shade=rand()>.45?'#a2b8d1':'#6b8bb2';
+    p.fillStyle='#746b78';p.fillRect(7,peak-5,3,11);
+    shape('#4e6689',-7,peak,8,peak,18,-12,1,-12);
+    shape(shade,-18,-11,-7,peak-2,10,peak-2,18,-13,2,-13,-7,peak+2);
+    line(2,-13,18,-13,'#c6e2ff',1.2);
+    line(-18,-12,-7,peak-2,'#eee3c6',1.3);
+    if(church){
+      shape('#192138',-10,-4,-10,-43,3,-43,3,-4);
+      p.fillStyle='#83746f';p.fillRect(-9,-44,8,33);
+      shape('#0a1933',-13,-41,-4,-76,6,-41);
+      shape('#b7cedf',-13,-41,-4,-76,-9,-41);
+      shape('#526885',-4,-76,2,-41,6,-41);
+      line(-4,-83,-4,-72,'#ffe7ad',1.2);line(-7,-80,-1,-80,'#ffe7ad',.9);
+      haze(-4,-80,9,9,'#f7d6884a');
+      p.fillStyle='#ffdd8d';p.fillRect(-7,-38,3.5,7);
+      haze(-5,-34,10,12,'#ff995a94');
+      p.fillStyle='#edb565';p.fillRect(-5.7,-24,1.8,6);
+    }else if(size>.59){
+      line(-7,-15,-7,-13,'#ffe098',1.9);
+      haze(-7,-14,5,5,'#ffa43b96');
+      line(6,-16,9,-16,'#516789',1.8);
+    }
+    for(const a of [-11,-5,4,10]){
+      if(!church&&rand()>.84)continue;
+      const tall=church?7:3.5;
+      p.fillStyle=rand()>.6?'#fff3aa':'#ffca77';
+      p.fillRect(a,-4-tall,2.8,tall);
+      haze(a+1.3,-5-tall/2,7,8,'#ffa53d90');
+    }
+    line(-16,.5,16,.5,'#496383',1.3);
+    haze(-2,.6,28,5,'#ffac5d80');
+    haze(0,3,16,2,'#ffd18e78');
+    p.restore();
+    lights.push([x,y,size]);
+  }
+  const left=W*(.079+.086*wide),right=W*(.922-.117*wide);
+  p.fillStyle=vertical(690,741,'#375173','#1e3859','#476286');
+  p.beginPath();p.moveTo(0,742);
+  for(let x=0;x<=W+1;x++)p.lineTo(x,701+7*sin(11*x/W)+14*drift(.015*x));
+  p.lineTo(W,742);p.fill();
+  for(let i=0;i<W*.17;i++){
+    const x=W*noise(i*1.93),y=710+22*noise(i*5.11);
+    line(x,y,x+3+8*noise(i*.98),y-.52,'#93c7ee36',.8);
+  }
+  for(const [cx,sign] of [[left,1],[right,-1]]){
+    const span=min(260,W*(.126+.058*wide));
+    haze(cx,714,span*1.3,59,'#ff9c4733');
+    for(let i=0;i<19+45*wide;i++){
+      const x=cx+sign*(rand()*2.66-.66)*span,y=679+rand()*32;
+      const r=.4+rand()*1.18;
+      p.fillStyle=rand()>.4?'#ffc683':'#ffefbc';p.fillRect(x,y,r,r);
+      haze(x,y,r*5,r*4,'#ff982778');
+    }
+    const houses=round(6+wide*11);
+    for(let j=0;j<houses;j++){
+      const x=cx+sign*(j/(houses-1)-.39)*span*1.38+rand()*8;
+      chalet(x,698+14*rand(),.26+.34*rand());
+    }
+    const scale=.7+wide*.36;
+    if(sign===1)chalet(cx,721,scale,true);
+    const front=round(4+wide*6);
+    for(let i=0;i<front;i++){
+      const x=cx+sign*(i/(front-1)-.41)*span*1.39+rand()*7;
+      if(abs(x-cx)<13&&sign===1)continue;
+      if(i%3===1)spruce(x,722,32+rand()*27,'#0c2038');
+      chalet(x,713+16*rand(),(.53+rand()*.72)*scale);
+    }
+    for(let j=0;j<12+14*wide;j++){
+      const x=cx+(rand()*1.68-.72)*span*sign;
+      spruce(x,733,6+rand()*16,'#0b1b31');
+    }
+    for(let j=0;j<9+21*wide;j++){
+      const x=cx+(.065*j-.48)*span*sign,y=728+sin(j*.43)*3+rand()*2;
+      haze(x,y,4,4,'#ffaf4290');p.fillStyle='#ffe299';p.fillRect(x,y,1.4,1.4);
     }
   }
-  p.fillStyle=vertical(720,902,'#4d6581','#223d5a','#11243d','#081526');
-  p.beginPath();p.moveTo(0,1000);
-  for(let x=0;x<=W+1;x++)p.lineTo(x,761+10*sin(x/W*5)-24*sq(x/W*2-1)-9*noise(x/W*4));
-  p.lineTo(W,1000);p.fill();
-  haze(W*.5,790,min(423,W*.56),36,'#a0bede7a');
-  haze(W*.5,791,min(242,W*.36),26,'#ffbc6f5e');
-  for(let i=0;i<W*.78;i++){
-    const x=rand()*W,y=771+59*rand(),s=rand()**3;
-    p.fillStyle=rand()>.84?'#f6d8a583':'#bfd8f342';p.fillRect(x,y,1+s*3,.35+s*.66);
+  for(let j=0;j<W*.33;j++){
+    const x=rand()*W,y=733+rand()*5;
+    line(x,y,x+rand()*19,y-.7,'#0d244069',.8+rand());
   }
-  haze(W*.5,831,W*.68,42,'#07192c77');
-  p.fillStyle=vertical(794,985,'#040e1d00','#061223a8','#040e1df0','#030b17');
-  p.fillRect(0,794,W,206);
+  line(0,737,W,737,'#9db9d460',1.12);
+  p.fillStyle='#081e36';p.fillRect(0,738,W,2);
+  // Mirror the ridges and roofs in the lake. Sample one strip at a time
+  // to break up reflections while keeping the shoreline continuous.
+  const mirror=document.createElement('canvas');
+  mirror.width=canvas.width;mirror.height=Math.ceil(px*285);
+  mirror.getContext('2d').drawImage(canvas,0,(shore-285)*px,canvas.width,285*px,0,0,mirror.width,mirror.height);
+  p.fillStyle=vertical(shore,991,'#183457','#133055','#0b1f3b','#071326','#050e20');
+  p.fillRect(0,shore,W,1000-shore);
+  for(let y=0;y<234;y++){
+    const warp=(rand()-.5)*(1.8+y*.15);
+    const scan=mirror.height-px*(1+y*1.08+rand()*(1+y*.042));
+    p.globalAlpha=(.32+.23*rand())*(1-.0038*y);
+    p.drawImage(mirror,0,scan,mirror.width,px+1,warp,shore+y,W,1.26);
+  }
+  p.globalAlpha=1;
+  for(const [x,y,s] of lights){
+    const depth=(shore-y)*.8;
+    haze(x,shore+depth+18,s*22,s*66,'#f5984844');
+    for(let i=0;i<31;i++){
+      const d=rand()**1.7;
+      const u=x+(rand()-.5)*(9+20*d)*s,v=shore+depth*(.1+rand()*.8)+d*112*s;
+      p.globalAlpha=(1-d)*(.13+.72*rand());
+      p.fillStyle=rand()>.6?'#ffa33c':'#ffe6ab';
+      p.fillRect(u,v,1+rand()*(2+7*d)*s,.46+rand()*.74);
+    }
+  }
+  p.globalAlpha=1;
+  haze(W*.5,790,min(412,W*.49),52,'#8faad949');
+  haze(W*.5,791,min(242,W*.36),27,'#ffbe7c46');
+  for(let i=0;i<W*.89;i++){
+    const x=rand()*W,y=743+153*rand()**1.5;
+    p.fillStyle=rand()>.5?'#c2e3ff36':'#06183a4d';
+    p.fillRect(x,y,(3+rand()*9)*(.6+(y-744)*.013),.35+rand()*.75);
+  }
+  // A low shadowed foreground on either side frames the frozen lake.
+  // Branches and the snow resting on their upper surfaces share a silhouette.
+  function pine(x,y,h,side){
+    const crown=h*(.15+rand()*.046),lean=h*(rand()-.5)*.061;
+    const shade=side===1?'#06142a':'#07142b';
+    shape(shade,x-h*.011,y,x+lean,y-h,x+h*.011,y);
+    for(let i=0;i<23;i++){
+      for(let s=-1;s<=1;s+=2){
+        const t=(i+rand()*.65+1)/26;
+        const branch=crown*pow(t,.84)*(.66+rand()*.53);
+        const rootX=x+lean*(1-t),rootY=y-h*(1-t);
+        const tips=[],coeff=(rand()*.16+.85)*h;
+        for(let j=0;j<=10;j++){
+          const f=j/10;
+          const a=rootX+s*branch*f;
+          const b=rootY+coeff*(.09+.036*t)*f*(1.58-.60*f)+h*(rand()-.5)*.023;
+          tips.push(a,b,a+.038*s*branch,b+.011*h);
+        }
+        shape(shade,...tips,rootX+.51*s*branch,rootY+.095*h,rootX,rootY+.096*h);
+        const snow=side===s?'#799ec3':'#384e76';
+        p.globalAlpha=(.34+rand()*.55)*(1-.53*t);
+        for(let j=4;j<tips.length;j+=4){
+          if(rand()<.23)continue;
+          const a=tips[j],b=tips[j+1];
+          line(tips[j-4],tips[j-3],a,b,snow,.005*h+.42);
+          line(a,b,a+s*.02*branch,b+rand()*.014*h,snow,.006*h);
+        }
+        p.globalAlpha=1;
+      }
+    }
+  }
+  for(const side of [1,-1]){
+    const edge=side===1?0:W;
+    const length=min(372,W*(.16+.04*wide));
+    const stepX=f=>edge+side*f*length;
+    const stepY=f=>778+47*f+19*f*f+5*sin(f*7+side)+6*drift(f*19);
+    p.fillStyle=vertical(770,895,'#6c95bf','#1e3a5e','#10203b','#09172a','#071227');
+    p.beginPath();p.moveTo(edge,960);
+    for(let j=0;j<=279;j++){
+      const f=j/120;p.lineTo(stepX(f),stepY(f));
+    }
+    p.lineTo(stepX(2.33),1000);p.lineTo(edge,1000);p.fill();
+    for(let j=0;j<170;j++){
+      const f=rand()*.92;
+      p.fillStyle='#bddeff62';p.fillRect(stepX(f),stepY(f)+rand()*4,.5+1.4*rand(),.63);
+    }
+    const factor=.49+.51*wide;
+    if(wide>.3){
+      pine(stepX(.33),stepY(.33)+6,factor*(side===1?133:111),side);
+      pine(stepX(.24),stepY(.24)+6,204*factor,side);
+    }
+    pine(stepX(.06+.046*wide),stepY(.106)+9,(side===1?278:232)*factor,side);
+    pine(stepX(.024),stepY(.024)+7,(side===1?159:191)*factor,side);
+    pine(stepX(.29),stepY(.29)+19,91*factor,side);
+    for(let j=0;j<7;j++)spruce(stepX(j*.075),stepY(j*.075)+39,29+rand()*27,'#061328');
+  }
+  p.fillStyle=vertical(793,982,'#030a1a00','#040f235c','#041126e5','#020a1b');
+  p.fillRect(0,793,W,207);
   p.restore();
 }

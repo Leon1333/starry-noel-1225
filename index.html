@@ -9,13 +9,13 @@
 <meta name="description" content="张开手掌，让圣诞树散成星光。捏合指尖，拾起一张照片。">
 <meta property="og:title" content="星光圣诞树 · Merry Christmas">
 <meta property="og:description" content="愿你翻到哪一张，都能想起那天的快乐。">
-<meta property="og:image" content="https://leon1333.github.io/starry-noel-1225/cover.jpg">
+<meta property="og:image" content="https://leon1333.github.io/starry-noel-1225/cover-noel.jpg">
 <link rel="icon" href="./star.svg">
 <link rel="preload" href="./type/title.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./style.css?v=4">
-<link rel="modulepreload" href="./start-v3.js?build=hd">
+<link rel="stylesheet" href="./style.css?v=noel">
+<link rel="modulepreload" href="./start-noel.js">
 <link rel="preload" href="./photos/thumbs-v1.json" as="fetch" crossorigin fetchpriority="high">
-<link rel="modulepreload" href="./scene-v3.js" fetchpriority="low">
+<link rel="modulepreload" href="./scene-noel.js" fetchpriority="low">
 <link rel="modulepreload" href="./hand/engine-v3.js" fetchpriority="low">
 </head>
 <body>
@@ -25,6 +25,22 @@
 <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.15 2.4C12.35 12 12 12.4 12 14M12 17h.01"/></symbol>
 <symbol id="stars" viewBox="0 0 24 24"><path d="M10 4c.8 6.4 2.7 8.2 8 9-5.3.8-7.2 2.7-8 9-.8-6.3-2.6-8.2-8-9 5.4-.8 7.2-2.6 8-9ZM19 2v6m-3-3h6"/></symbol>
 <symbol id="pine" viewBox="0 0 24 24"><path d="M12 2 5.5 10H9l-5 5h4l-5 5h18l-5-5h4l-5-5h3.5ZM12 20v2"/></symbol>
+<symbol id="song" viewBox="0 0 24 24"><path d="M9 17.5V6l11-2.5v12M9 9l11-2.5"/><ellipse cx="6" cy="17.8" rx="3" ry="2.4" transform="rotate(-20 6 17.8)"/><ellipse cx="17" cy="15.8" rx="3" ry="2.4" transform="rotate(-20 17 15.8)"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="2.5" d="M8 5v14M16 5v14"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+<symbol id="sprig" viewBox="0 0 56 20">
+  <g stroke="#dcac6c" stroke-width=".8"><path d="M2 13Q27 9 50 11M23 11Q11 10 8 5Q18 6 23 11M33 10Q21 10 17 3Q27 4 33 10M38 11Q24 12 22 17Q33 16 38 11M43 10Q33 8 31 2Q40 4 43 10M20 11Q13 16 6 15"/></g>
+  <g fill="#bc3540" stroke="#ffb891" stroke-width=".55"><circle cx="46" cy="13" r="2.5"/><circle cx="48" cy="8" r="2.2"/><circle cx="52" cy="12" r="2.4"/></g>
+</symbol>
+<linearGradient id="silk" x2=".9" y2="1"><stop stop-color="#ff9582"/><stop offset=".19" stop-color="#ca2237"/><stop offset=".48" stop-color="#6c0019"/><stop offset=".72" stop-color="#f03f4b"/><stop offset="1" stop-color="#8d031b"/></linearGradient>
+<symbol id="ribbon" viewBox="0 0 60 54">
+  <g fill="url(#silk)" stroke="#ffad74" stroke-width=".7"><path d="M27 19Q28 28 7 43L17 42L18 51Q30 36 31 22M32 20Q35 37 45 50L47 42L58 43Q37 29 34 17"/>
+  <path d="M30 19Q4 -8 2 11T6 30Q18 29 30 19Q54 39 57 26T56 7Q52 -2 30 19Z"/></g>
+  <path d="M4 12L27 19L5 23M55 12L33 20L55 24" stroke="#540316" stroke-width="1.3"/>
+  <circle fill="#f6bc55" stroke="#fff9d8" stroke-width="2" cx="30" cy="19" r="5"/>
+</symbol>
+<path id="twig" d="M0 0V-29M-6-22 0-16 6-22M-8-15 0-9 8-15M-3-8 0-4 3-8"/>
+<symbol id="crystal" viewBox="-32 -32 64 64"><g stroke="#ffdf9f" stroke-width="2.2"><use href="#twig"/><use href="#twig" transform="rotate(60)"/><use href="#twig" transform="rotate(120)"/><use href="#twig" transform="rotate(180)"/><use href="#twig" transform="rotate(240)"/><use href="#twig" transform="rotate(300)"/></g><circle r="4" fill="#ffffeb" stroke="#ffeeac"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
 </svg>
 <main id="app" data-mode="tree">
@@ -32,19 +48,20 @@
 <div id="ground"></div>
 <div id="scene">
   <div id="still" hidden></div><canvas id="world" aria-hidden="true"></canvas>
+  <canvas id="snow" aria-hidden="true"></canvas>
   <div id="photos" aria-label="圣诞照片"></div>
 </div>
-<canvas id="snow" aria-hidden="true"></canvas>
 <header>
   <button id="how" class="round" aria-label="玩法说明"><svg><use href="#help"/></svg></button>
-  <div class="headline"><h1>Merry Christmas</h1><div class="sub"><i></i>星光圣诞树<i></i></div></div>
+  <div class="headline"><h1>Merry Christmas</h1><div class="sub"><svg><use href="#sprig"/></svg>星光圣诞树<svg><use href="#sprig"/></svg></div></div>
   <button id="shareBtn" class="round" aria-label="分享与二维码"><svg><use href="#share"/></svg></button>
 </header>
 <div id="greeting" aria-live="polite"></div>
 <div id="tracker" hidden><video muted playsinline autoplay></video><span>请举手</span></div>
 <footer>
-  <p id="prompt" aria-live="polite">正在点亮圣诞树…</p>
+  <div class="cue"><p id="prompt" aria-live="polite">正在点亮圣诞树…</p><button id="listen">开启音乐</button></div>
   <div class="actions">
+    <button id="music" class="round" aria-label="播放音乐并重看开场" aria-pressed="false"><svg><use href="#song"/></svg></button>
     <button id="toggle" class="gold"><svg><use href="#stars"/></svg><span>散开照片</span></button>
     <button id="camera" aria-pressed="false"><svg><use href="#hand"/></svg><span>开启手势</span></button>
   </div>
@@ -55,30 +72,31 @@
   <div class="focuswrap">
     <button class="round dismiss" data-close aria-label="放回照片"><svg><use href="#close"/></svg></button>
     <div class="large"><img id="full" alt="成片"><button id="retry" hidden>重新加载高清照片</button><span id="number"></span></div>
-    <div class="browsing"><button id="previous">上一张</button><button data-close class="gold">放回照片</button><button id="next">下一张</button></div>
+    <div class="browsing"><button id="previous" class="round" aria-label="上一张"><svg><use href="#arrow"/></svg></button><button data-close class="gold">放回照片</button><button id="next" class="round" aria-label="下一张"><svg><use href="#arrow"/></svg></button></div>
   </div>
 </dialog>
 <dialog id="info" class="sheet">
   <button class="round dismiss" data-close aria-label="关闭"><svg><use href="#close"/></svg></button>
-  <h2>怎么玩</h2>
-  <p>滑动转动圣诞树，点照片就能放大。也可以打开前置摄像头，隔空操作。</p>
+  <h2>圣诞树玩法</h2>
+  <p>滑动旋转圣诞树，轻点照片放大。开启手势后，让掌心朝向前置摄像头。</p>
   <dl>
     <dt>张开手掌</dt><dd>让照片散开</dd>
     <dt>左右移掌</dt><dd>换一张，回到原位再挥</dd>
     <dt>食指拇指捏合</dt><dd>放大，再捏一次放回</dd>
     <dt>握拳</dt><dd>在散开时收回成树</dd>
   </dl>
-  <p>掌心朝向前置摄像头。捏合时其余三指伸开，松手后大图会保留。看大图时握拳不会收树。也可以直接触屏操作。</p>
+  <p>捏合时请伸开其余三指。松手后照片会保持放大，握拳也不会收回。</p>
+  <p class="credit">Somewhere in My Memory<br>John Williams</p>
   <button id="replay" class="gold">重看开场</button>
 </dialog>
 <dialog id="sharePanel" class="sheet">
   <button class="round dismiss" data-close aria-label="关闭"><svg><use href="#close"/></svg></button>
   <h2>分享圣诞树</h2>
-  <img id="qr" alt="扫码打开星光圣诞树" src="./qr-v3.png" fetchpriority="low">
+  <img id="qr" alt="扫码打开星光圣诞树" src="./qr-noel.png" fetchpriority="low">
   <p>长按保存二维码，或复制下方同一网址。<br>拥有链接的人都能查看这些照片。</p>
   <textarea id="link" rows="2" readonly aria-label="公开链接"></textarea>
   <button id="copy" class="gold" aria-live="polite">复制链接</button>
 </dialog>
 <noscript>请使用支持 JavaScript 的浏览器打开圣诞树。</noscript>
-<script type="module" src="./start-v3.js?build=hd"></script>
+<script type="module" src="./start-noel.js"></script>
 </body></html>

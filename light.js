@@ -1,62 +1,136 @@
-// Three strands of light wind around the same axis as the photographs.
-// Canvas keeps the opening visible on phones without WebGL 2.
-const tau=2*Math.PI,{sin,cos,exp,min,max}=Math;
-function smooth(x){x=max(0,min(1,x));return x*x*(3-2*x)}
-const sparks=Array.from({length:260},(_,i)=>({a:tau*((i*.618034)%1),h:i/260,r:(i*.3281)%1}));
-function glow(g,x,y,w,h,color){
-  g.save();g.translate(x,y);g.scale(w,h);
-  const gradient=g.createRadialGradient(0,0,0,0,0,1);
-  gradient.addColorStop(0,color);gradient.addColorStop(.28,color+'85');gradient.addColorStop(1,color+'00');
-  g.fillStyle=gradient;g.fillRect(-1,-1,2,2);g.restore();
-}
-export function lightSpiral(g,w,base,unit,e){
-  if(e<.35)return;
-  const turn=(e-.35)/.65,up=smooth((e-.425)/.49),head=base-unit*up*1.045;
-  const strength=smooth((e-.35)/.12)*(1-smooth((e-.84)/.155));
-  const x=w*.5;
-  g.save();g.globalCompositeOperation='lighter';
-  g.globalAlpha=.6*strength;
-  glow(g,x,base,unit*.43,unit*.047,'#ffb643');
-  glow(g,x,(base+head)/2,unit*.028,unit*(up*.6+.045),'#ffbb53');
-  g.lineCap='round';
-  for(let arm=0;arm<3;arm++){
-    const k=arm/3;
+// This transparent canvas shares the scene's CSS coordinate system. The
+// caller sets the backing-store scale once per resize.
+const {sin,cos,min,max,abs,PI}=Math;
+const clamp=n=>max(0,min(1,n));
+function smooth(n){const u=clamp(n);return u*u*(3-2*u)}
+let seed=122503;
+const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+const dust=Array.from({length:350},()=>({
+  x:random(),y:random(),z:random(),a:random()*2*PI,r:random(),v:random(),
+  spread:random()+random()+random()-1.5
+}));
+
+// Paint the falloffs just once, not once per flake and frame.
+function stamp(stops,ray=false){
+  const c=document.createElement('canvas');
+  c.width=c.height=64;
+  const g=c.getContext('2d'),fill=g.createRadialGradient(32,32,0,32,32,32);
+  for(const [stop,color] of stops)fill.addColorStop(stop,color);
+  g.fillStyle=fill;g.fillRect(0,0,64,64);
+  if(ray){
+    g.fillStyle='#fffbeaeb';
     g.beginPath();
-    for(let j=0;j<=150;j++){
-      const h=up*j/150;
-      const phase=tau*(k+turn*2.12-h*2.52);
-      const radius=.009+(.35-.24*h)*(1-.86*smooth(j/150))*smooth(turn*5);
-      const sx=x+unit*radius*cos(phase),sy=base-unit*(h*1.045+.14*radius*sin(phase));
-      if(j===0)g.moveTo(sx,sy);else g.lineTo(sx,sy);
-    }
-    g.strokeStyle=arm===2?'#ffebbc':'#ffab34';
-    for(const [a,thickness] of [[.07,10],[.14,4],[.92,1.12]]){
-      g.lineWidth=thickness;g.globalAlpha=a*strength;g.stroke();
+    g.moveTo(32,0);g.lineTo(34,30);g.lineTo(57,32);g.lineTo(34,34);
+    g.lineTo(32,64);g.lineTo(30,34);g.lineTo(7,32);g.lineTo(30,30);g.fill();
+  }
+  return c;
+}
+let brush;
+function brushes(){
+  return {
+    snow:stamp([[0,'#ffffff'],[.26,'#eef9ffea'],[.57,'#dcf2ff5a'],[1,'#d1eaff00']]),
+    mist:stamp([[0,'#eafaffcc'],[.35,'#cbeaff80'],[.6,'#c8eaff37'],[1,'#b8ddff00']]),
+    silver:stamp([[0,'#ffffff'],[.11,'#efffff'],[.3,'#72cfff97'],[.57,'#5598ff42'],[1,'#4c80ff00']]),
+    glint:stamp([[0,'#fffced'],[.18,'#ffeabd96'],[.46,'#ffb87a4a'],[1,'#ff8f3700']],true),
+    amber:stamp([[0,'#fffadc'],[.12,'#ffde95'],[.39,'#ffaf477e'],[1,'#ff872300']]),
+    glow:stamp([[0,'#ffcf79c9'],[.39,'#ffa6417e'],[1,'#ff833000']])
+  };
+}
+
+function reflection(g,b,W,H,base,unit,t,strength){
+  if(strength<.01)return;
+  const size=min(W*.88,unit*.88),cx=W*.5;
+  // Anchor the reflection at the feet of the tree, even on very tall phones.
+  const start=max(base-unit*.009,H*.741),height=min(.218*unit,H*.915-start);
+  if(height<1)return;
+  g.globalAlpha=.42*strength;
+  g.drawImage(b.glow,cx-size*.5,start-height*.23,size,height*.68);
+  g.globalAlpha=.31*strength;
+  g.drawImage(b.glow,cx-size*.22,start-height*.43,size*.44,height*1.48);
+  // Reflections from the central light and several nearby boughs are
+  // fragmented by small waves. A different phase for each avoids strobing.
+  const n=min(143,78+unit*.068);
+  for(let i=0;i<n;i++){
+    const p=dust[i],q=p.y*p.y;
+    const phase=t*(.68+p.r*.77)+p.a;
+    const offset=p.spread*(.13+.06*q)+.105*sin(5*i)+.007*sin(phase*2.1);
+    const x=cx+size*offset, y=start+height*q+.85*sin(phase);
+    const w=(2.5+p.v*16)*(.75+.58*q)*min(1.7,unit/445);
+    const h=.7+1.82*p.z;
+    g.globalAlpha=strength*(1-q)**1.43*(.22+.77*p.z)*(.7+.3*cos(phase*2.3));
+    g.drawImage(b.amber,x-w/2,y-h/2,w,h);
+    if(i%7===1){
+      g.globalAlpha*=.43;
+      g.drawImage(b.glow,x-w,y-h*2,w*2,h*4);
     }
   }
-  for(const p of sparks){
-    const h=(turn*1.64+p.h)%1;
-    const phi=p.a+tau*(h*2.4+turn);
-    const rad=(.043+.36*p.r)*(1-.7*h);
-    g.globalAlpha=strength*min(1,5*(1-h));
-    g.fillStyle=p.r<.3?'#ffbd63':'#ffedb7';
-    const sx=x+unit*rad*cos(phi),sy=base-unit*(up*h*1.06+.12*rad*sin(phi));
-    const s=.7+1.6*p.r;
-    g.fillRect(sx,sy,s,s);
+}
+
+// The lightweight path has no WebGL particle field. Soft local clusters
+// fill in the photo cloud and trail the upward movement during the opening.
+function softClusters(g,b,W,H,base,unit,t,d,entrance,beat){
+  const opening=smooth((entrance-.13)/.31)*(1-smooth((entrance-.81)/.19));
+  const scatter=smooth(d),strength=max(opening,scatter);
+  if(strength<.006)return;
+  const span=min(W*.96,H*1.28);
+  const count=min(292,135+W*.14);
+  const lift=smooth((entrance-.36)/.59);
+  for(let i=0;i<count;i++){
+    const p=dust[i],cloud=dust[317+i%19];
+    const q=(p.y+t*(.069+p.z*.04))%1;
+    const a=cloud.a+t*(.24+cloud.r*.19)+.81*p.spread;
+    const v=.27*cloud.y+.73*q;
+    const radius=(.37-.19*v)*(.47+.68*cloud.x);
+    const seedX=unit*(radius*sin(a+v*2.1)+p.spread*.064);
+    const seedY=base-unit*(v*(.35+lift*.83)+.06*cloud.v);
+    const endX=span*((cloud.x-.5)*.95+.145*p.spread+.064*sin(a+t*.21));
+    const endY=H*(.143+cloud.y*.654+.047*sin(a+p.r*4)+.081*(q-.5));
+    const x=W*.5+seedX*(1-scatter)+endX*scatter;
+    const y=seedY*(1-scatter)+endY*scatter;
+    const flake=i%23===0;
+    const s=(flake?9:1.35+6*p.r**3)*(1+beat*.22);
+    g.globalAlpha=clamp(strength*smooth(6*q)*smooth(6*(1-q))*
+      (.64+.33*sin(t*(.59+p.v)+p.a))*(.7+.3*p.x+beat*.15));
+    g.drawImage(flake?b.glint:b.silver,x-s,y-s,2*s,2*s);
   }
-  const flare=exp(-(((e-.91)/.044)**2));
-  g.globalAlpha=strength*.8+.18*flare;
-  glow(g,x,head,unit*.077,unit*.077,'#ffa332');
-  glow(g,x,head,unit*(.25+.36*flare),unit*.005,'#ffde8c');
-  glow(g,x,head,unit*.006,unit*(.067+.11*flare),'#fff5cc');
-  if(e>.886){
-    const t=smooth((e-.886)/.114);
-    for(const p of sparks.slice(0,90)){
-      const r=unit*t*(.055+.14*p.r);
-      g.globalAlpha=(1-t)*(.52+p.r*.47);
-      g.fillStyle='#ffe089';
-      g.fillRect(x+r*cos(p.a),base-1.045*unit+r*sin(p.a)+15*t*t,1.4,1.4);
-    }
+}
+
+export function paintAir(canvas,W,H,base,unit,t,d,arrival,entrance,pulse,lite,reduce){
+  const g=canvas.getContext('2d');
+  g.clearRect(0,0,W,H);
+  if(unit<1||W<1||H<1)return;
+  const b=brush||(brush=brushes());
+  const beat=reduce?0:clamp(pulse||0);
+  if(reduce)t=0;
+  g.save();
+  g.globalCompositeOperation='lighter';
+  reflection(g,b,W,H,base,unit,t,clamp((1-d)*smooth(arrival*2.6)*(.87+.13*beat)));
+  if(lite)softClusters(g,b,W,H,base,unit,t,d,entrance,beat);
+  const amount=min(reduce?76:245,64+W*H/4150);
+  // Sharp, slow points in the distance and larger, softer flakes near the lens.
+  for(let i=0;i<amount;i++){
+    const p=dust[i],z=p.z*p.z;
+    const y=(p.y*(H+36)+t*(5+26*z))%(H+36)-18;
+    const x=p.x*(W+46)-23+(5+17*z)*sin(p.a+t*(.32+.47*p.v))+6*sin(t*.55+p.r*9);
+    if(x< -15||x>W+15)continue;
+    const edge=clamp(abs(x-.5*W)/unit*2.44);
+    const veil=(.24+.76*smooth(y/(H*.2)))*(1-.84*smooth((y/H-.76)/.18));
+    const twinkle=.79+.21*sin(t*(.69+p.v*1.1)+p.a);
+    const near=z>.84,glitter=i%21===0;
+    let s=near?3+6*p.r:1.09+z*2.31+p.v*.68;
+    if(glitter)s=4.4+p.v*4.7+beat*1.55;
+    g.globalAlpha=clamp(veil*twinkle*(.44+.56*edge)*(near?.24:.46+.48*p.v)*(1+.24*beat));
+    g.drawImage(glitter?b.glint:near?b.mist:b.snow,x-s,y-s,2*s,2*s);
+  }
+  // A handful of airborne golden motes pick up the light of the branches.
+  const intensity=(1-.6*d)*arrival*(.77+.23*beat);
+  if(intensity>.01)for(let i=0;i<38;i++){
+    const p=dust[250+i],v=(p.y+t*(.052+.042*p.r))%1;
+    const x=W*.5+unit*((p.x-.5)*(1.01-.49*v)+.044*sin(t*.61+p.a));
+    const y=base-unit*(.88*v+.03);
+    const size=(2.6+4.7*p.r)*(1+beat*.22);
+    g.globalAlpha=intensity*(.52+.35*sin(t*1.65+p.a))*sin(PI*v);
+    g.drawImage(b.amber,x-size,y-size,size*2,size*2);
   }
   g.restore();
 }

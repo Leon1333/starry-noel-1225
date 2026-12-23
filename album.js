@@ -28,8 +28,8 @@ export function makeAlbum(real,total,container){
   const rings=[3,4,5,6,8,9,10],anchors=[];
   for(const [j,n] of rings.entries()){
     for(let k=0;k<n;k++){
-      const a=tau*k/n+(j%2?-.38:.24);
-      anchors.push({angle:a,y:.814-j*.119+.023*sin(a*1.9+j),r:.098+j*.042,high:k===0||k===Math.floor(n/2)||j===5&&k===7});
+      const a=tau*k/n+[-.8,.18,-1.33,-.18,.34,-1.08,-.35][j];
+      anchors.push({angle:a,y:.825-j*.12+.013*sin(a*1.9+j),r:.098+j*.043,high:k===0||k===Math.floor(n/2)||j===5&&k===7});
     }
   }
   for(let i=45;i<count;i++)anchors.push({angle:i*2.4,y:.06+.79*(i*.618%1),r:.31-.21*(i*.618%1)});
@@ -46,6 +46,10 @@ export function makeAlbum(real,total,container){
       img.draggable=false;img.alt='';
       if(item.thumb)img.addEventListener('error',()=>{img.src=small},{once:true});
       img.src=item.thumb||small;elem.append(img);
+    }else{
+      // Future portrait slots hang as ornaments until the photographs arrive.
+      elem.setAttribute('aria-hidden','true');elem.tabIndex=-1;elem.disabled=true;
+      elem.innerHTML='<svg aria-hidden="true"><use href="'+(i%3===0?'#ribbon':'#crystal')+'"/></svg>';
     }
     container.append(elem);
     return {...item,elem,preview:elem.firstElementChild,anchor:first[i]||rest[i-first.length],aspect:item.w/item.h};
@@ -102,14 +106,13 @@ export function makeAlbum(real,total,container){
     const current=requestPhoto(i,adjacent?'high':'auto');
     if(adjacent&&!navigator.connection?.saveData){
       neighborsTimer=setTimeout(()=>{
-        requestPhoto(cycle(i+1,count),'low');
-        requestPhoto(cycle(i-1,count),'low');
+        requestPhoto(cycle(i+1,real.length),'low');
+        requestPhoto(cycle(i-1,real.length),'low');
       },190);
     }
     return current;
   }
-  // Keep real photos visible around the focus even while browsing empty cards.
-  const neighbors=count===45?[1,14,2,-15,3,16,4,-1,-14,-2,15,-3,-16,-4]:[1,2,3,4,5,6,7,-7,-6,-5,-4,-3,-2,-1];
+  const orbitCount=min(14,real.length-1);
   // Opening reels use intrinsic aspect ratios. Their path is measured once per
   // layout, so switching orientation doesn't restart or desynchronise a row.
   const rows=Array.from({length:3},(_,row)=>cards.filter((c,i)=>!c.blank&&i%3===row));
@@ -119,7 +122,7 @@ export function makeAlbum(real,total,container){
     const center=(top+bottom)/2;
     layout={w,h,unit,base,center,panel,fieldH};
     for(const c of cards){
-      const size=max(28,unit*.12),width=size*min(1,c.aspect),height=size*min(1,1/c.aspect);
+      const size=max(23,unit*(c.blank?.079:.13-.027*c.anchor.y)),width=size*min(1,c.aspect),height=size*min(1,1/c.aspect);
       c.width=width;c.height=height;c.renderScale=1;
       c.elem.style.width=width+'px';c.elem.style.height=height+'px';
     }
@@ -155,25 +158,22 @@ export function makeAlbum(real,total,container){
       const tx=w/2+unit*c.anchor.r*sin(a);
       const ty=base-unit*c.anchor.y+2*sin(t*1.13+i);
       const treeAlpha=ease((depth-.19)/.38);
-      const rel=cycle(i-index+Math.floor(count/2),count)-Math.floor(count/2);
-      const j=neighbors.indexOf(rel);
-      const near=j!==-1||rel===0;
+      const rel=c.blank?Infinity:cycle(i-index,real.length);
+      const j=rel-1,near=rel<=orbitCount;
       let x,y,s,alpha,tilt;
       if(rel===0){
         x=w/2;y=center;
-        s=min(panel*.49/c.width,fieldH*.36/c.height);
+        s=min(panel*(w<h?.574:.535)/c.width,fieldH*.398/c.height);
         alpha=1;tilt=0;
       }else if(near){
-        const u=tau*j/14-PI/2;
-        x=w/2+panel*.393*cos(u);
-        y=center+fieldH*.402*sin(u);
-        s=min(panel*.145/c.width,fieldH*.123/c.height);
-        alpha=1;tilt=sin(i*7.24)*.166;
+        const u=tau*(j+.5)/orbitCount-PI/2;
+        x=w/2+panel*.412*cos(u);
+        y=center+fieldH*.397*sin(u);
+        s=min(panel*.148/c.width,fieldH*.118/c.height);
+        alpha=1;tilt=sin(i*7.24)*.107;
       }else{
-        const u=tau*cycle(rel,31)/31+.07*t;
-        x=w/2+panel*(.45+.09*sin(i*3))*cos(u);
-        y=center+fieldH*.475*sin(u);
-        s=.24;alpha=.22;tilt=sin(i)*.43;
+        x=tx;y=ty;
+        s=.14;alpha=0;tilt=sin(i)*.43;
       }
       const follow=c.px===undefined||d<.01||reduce?1:1-Math.exp(-dt*11);
       c.px=lerp(c.px??x,x,follow);c.py=lerp(c.py??y,y,follow);c.ps=lerp(c.ps??s,s,follow);
@@ -183,11 +183,11 @@ export function makeAlbum(real,total,container){
       let top=lerp(ty,c.py,d)+bloom*unit*.12*cos(i*8.1)+(rel===0?0:d*sin(t*.86+i)*2);
       let rotation=lerp(.13*sin(i*2.78+1)+.022*sin(t+i),c.pr,d)+bloom*sin(i)*.42;
       let zoom=lerp(ratio*(c.blank?.72:.94),c.ps,d);
-      let opacity=lerp(treeAlpha,c.pa,d);
+      let opacity=lerp(treeAlpha,c.pa,d)*(c.blank?1-ease(d*1.8):1);
       let yaw=0,z=depth;
       if(intro){
         const row=i%3,seed=(i*.618034+.213)%1,level=c.anchor.y;
-        const start=c.blank?.562+.162*level+.064*seed:.389+.064*seed+.015*(2-row);
+        const start=c.blank?.562+.162*level+.064*seed:.389+.015*seed+.05*(2-row);
         const end=.79+.166*level+.036*seed;
         const flight=limit((entrance-start)/(end-start)),settle=ease((flight-.51)/.49);
         const turn=a-(end-entrance)*17.6*(1-settle);
@@ -206,7 +206,7 @@ export function makeAlbum(real,total,container){
           const offset=(cycle(c.offset-centerX+c.period*.5,c.period)-.5*c.period)*(row===1?-1:1);
           const edge=limit(abs(offset)/min(w*.58,c.period*.5));
           const direction=row===0?-1:1;
-          const rise=ease((entrance-.017*row)/.069);
+          const rise=ease((entrance-.051*row)/.053);
           reelX=w*.5+offset;
           reelY=center+(row-1)*min(fieldH*.291,w*.395)+
             stride*(.22*(1-rise)-direction*.158*edge*edge+.024*sin(entrance*10+i));
@@ -245,7 +245,7 @@ export function makeAlbum(real,total,container){
         }else if(c.glint){
           c.elem.style.backgroundSize=c.elem.style.backgroundPositionX='';c.glint=false;
         }
-        const pickable=(d>.55?near:opacity>.58)&&entrance>.89;
+        const pickable=!c.blank&&(d>.55?near:opacity>.58)&&entrance>.89;
         if(c.pickable!==pickable){
           c.elem.style.pointerEvents=pickable?'auto':'none';
           c.elem.tabIndex=pickable?0:-1;c.pickable=pickable;
@@ -265,5 +265,5 @@ export function makeAlbum(real,total,container){
       i++;
     }
   }
-  return {cards,setLayout,render,focus};
+  return {cards,setLayout,render,focus,realCount:real.length};
 }

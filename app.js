@@ -1,7 +1,8 @@
 import {paintSky} from './sky.js';
 import {makeAlbum,loadPhotos,cycle,ease} from './album.js';
 import {settings} from './settings.js';
-import {lightSpiral} from './light.js';
+import {paintAir} from './light.js';
+import {makeMusic} from './music.js';
 
 const $=s=>document.querySelector(s);
 const app=$('#app'),scene=$('#scene'),world=$('#world'),still=$('#still'),sky=$('#sky'),snow=$('#snow');
@@ -10,7 +11,7 @@ const toggle=$('#toggle'),camera=$('#camera'),tracker=$('#tracker'),prompt=$('#p
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const {min,max,abs,sin,cos,round}=Math;
 const dialogOpen=()=>viewer.open||info.open||share.open;
-let W,H,base,unit,topEdge,bottomEdge,dpr,tree,album,N;
+let W,H,base,unit,topEdge,bottomEdge,dpr,tree,album,N,music;
 let time=0,prev=0,spread=0,goal=0,selected=1,angle=0,velocity=0,drag=null,entrance=0;
 let effectAt=-100,wishTimer,toastTimer,resizeTimer,slow=0;
 let hand,request,tracking=false,focusIndex=0,returning=false,settledAt=-Infinity;
@@ -18,7 +19,7 @@ let handModule,handImport,progressText='';
 const cameraCode=()=>handImport??=import('./hand/engine-v3.js').then(mod=>handModule=mod).catch(error=>{
   handImport=null;throw error;
 });
-const sceneReady=import('./scene-v3.js').then(({createTree})=>createTree(world)).catch(e=>{
+const sceneReady=import('./scene-noel.js').then(({createTree})=>createTree(world)).catch(e=>{
   console.warn('已启用轻量画面',e.message);return null;
 });
 function note(text,ms=3500){
@@ -32,6 +33,7 @@ function labels(){
   let text=goal?'左右滑动换图 · 轻触照片放大':'滑动旋转 · 轻触照片放大';
   if(hand)text=tracking?(goal?(returning?'手掌回到原位，再次挥动':'移掌换图 · 捏合放大 · 握拳成树'):'张开手掌，散开照片'):'举起一只手，让手掌完整入镜';
   else if(entrance<1&&!goal)text='轻触跳过开场';
+  app.classList.toggle('intro',entrance<1&&!goal&&!request&&!hand);
   if(goal)text=''+(selected+1)+' / '+N+'　'+text;
   prompt.textContent=request&&!hand?progressText:text;
 }
@@ -43,7 +45,7 @@ function setSpread(state){
   if(!album||goal===state)return;
   entrance=1;goal=state;velocity=0;wish(false);labels();
   album.focus(selected,!!state);
-  if(!state)effectAt=time+(reduce?0:.65);
+  effectAt=state?-100:time+(reduce?0:.36);
 }
 function next(step){
   if(viewer.open){focusIndex=cycle(focusIndex+step,N);showCard()}
@@ -112,7 +114,7 @@ async function enableCamera(){
   }
 }
 function sizeCard(c){
-  const width=min(W*.909,(H-(H<560?149:202))*c.aspect,1100);
+  const width=min(W*.909,max(54,H-(H<600?163:217))*c.aspect,1100);
   large.style.width=round(width+6)+'px';large.style.height=round(width/c.aspect+6)+'px';
 }
 let viewRequest=0;
@@ -158,6 +160,7 @@ async function hideCard(){
   if(goal)album.focus(selected);
 }
 function replay(){
+  music.rewind();
   info.close();wish(false);entrance=reduce?1:0;angle=velocity=goal=spread=0;effectAt=-100;labels();
 }
 function events(){
@@ -227,49 +230,56 @@ function events(){
     if(ignoreClick&&e.detail){ignoreClick=false;return}
     if(entrance<1){entrance=1;labels();return}
     const b=e.target.closest('.photo');
-    if(b)openCard(Number(b.dataset.index));
+    if(b&&!b.disabled)openCard(Number(b.dataset.index));
     else if(!goal)setSpread(1);
   };
   window.addEventListener('pagehide',()=>{stopCamera();handModule?.cancelDownload()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(request||hand)stopCamera();handModule?.cancelDownload()}});
   window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(resize,88)});
 }
-const flakes=Array.from({length:195},(_,i)=>[Math.random(),Math.random(),.3+Math.random()**2*1.55,Math.random()*6.28]);
-function snowfall(t){
-  const g=snow.getContext('2d');g.clearRect(0,0,W,H);
-  g.fillStyle='#eefaff';
-  const count=min(flakes.length,round(W*H/1900));
-  for(let i=0;i<count;i++){
-    const [a,b,r,v]=flakes[i],y=(b*H+t*(3+7*r))%H;
-    const x=a*W+sin(v+t*.55)*r*6;
-    g.globalAlpha=(.33+.22*sin(v+t*.8))*(y<H*.12?.6:1);
-    g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();
-  }
-}
 function resize(){
   W=app.clientWidth;H=app.clientHeight;
   const factor=min(2,1450/max(W,H),window.devicePixelRatio||1);
-  sky.width=round(W*factor);sky.height=round(H*factor);paintSky(sky);
+  if(sky.width!==round(W*factor)||sky.height!==round(H*factor)){
+    sky.width=round(W*factor);sky.height=round(H*factor);paintSky(sky);
+  }
   snow.width=round(W*factor);snow.height=round(H*factor);snow.getContext('2d').scale(factor,factor);
   topEdge=$('.headline').getBoundingClientRect().bottom+max(8,H*.02);
   bottomEdge=$('#prompt').getBoundingClientRect().top-max(14,H*.026);
   base=min(H*.798,bottomEdge-3);
-  unit=min((base-topEdge)/1.118,W/ .88);
+  unit=min((base-topEdge)/1.16,W/.866);
   if(base-topEdge>unit*1.2)base-=.38*(base-topEdge-unit*1.14);
   Object.assign($('#ground').style,{width:unit*.98+'px',height:unit*.132+'px',left:'50%',top:base+'px'});
   Object.assign(still.style,{width:unit+'px',height:unit*1.2+'px',left:'50%',top:base-unit*.54+'px'});
   dpr=min(window.devicePixelRatio||1,1.75,Math.sqrt(2100000/W/H));
-  tree?.resize(W,H,base,unit,dpr);
+  tree?.resize(W,H,base,unit,dpr,(topEdge+bottomEdge)/2,bottomEdge-topEdge);
   album.setLayout(W,H,unit,base,topEdge,bottomEdge);
   if(viewer.open)sizeCard(album.cards[focusIndex]);
 }
 function fallback(){
   tree=null;world.hidden=true;still.hidden=false;
 }
+function showScene(result){
+  if(!result||world.getContext('webgl2')?.isContextLost()){fallback();return}
+  tree=result;world.hidden=false;still.hidden=true;
+  tree.resize(W,H,base,unit,dpr,(topEdge+bottomEdge)/2,bottomEdge-topEdge);
+}
+// Map attacks in the chorus/orchestra recording to the stages shared by the
+// photo choreography, pine growth and particle shader. Values are seconds.
+const cues=[[0,0],[.49,.055],[.92,.104],[3.31,.389],[3.71,.449],[4.17,.525],[5.72,.69],[6.54,.791],[6.97,.857],[7.40,.918],[8.16,1]];
+function openingAt(t){
+  for(let j=1;j<cues.length;j++){
+    const [end,b]=cues[j];if(t>end)continue;
+    const [start,a]=cues[j-1];
+    return a+(b-a)*(t-start)/(end-start);
+  }
+  return 1;
+}
 function frame(now){
   requestAnimationFrame(frame);
   const elapsed=now-prev;
   if(document.hidden||dialogOpen()||elapsed<(reduce?33:16))return;
+  if(entrance<1&&music.time!==null&&$('#music').getAttribute('aria-pressed')==='false'){prev=now;return}
   const dt=min(.2,elapsed/1000);prev=now;
   if(!dialogOpen()){
     time+=dt;
@@ -277,7 +287,8 @@ function frame(now){
       angle+=dt*(velocity+(reduce?0:.085));velocity*=Math.exp(-dt*3.1);
     }
     if(entrance<1){
-      entrance=min(1,entrance+dt/6.1);
+      const track=music.time;
+      entrance=track===null?min(1,entrance+dt/6.1):max(entrance,openingAt(track));
       if(entrance===1)labels();
     }
     if(spread!==goal){
@@ -286,31 +297,30 @@ function frame(now){
     }
   }
   const d=ease(spread),arrival=ease((entrance-.525)/.425),t=reduce?0:time;
-  const flash=reduce?0:max(Math.exp(-((time-effectAt)**2)/.12),Math.exp(-(((entrance-.918)/.032)**2)));
+  const pulse=reduce?0:music.pulse();
+  const flash=reduce?0:max(.38*pulse,Math.exp(-((time-effectAt)**2)/.12),Math.exp(-(((entrance-.918)/.032)**2)));
   if(tree){
-    tree.draw(t,angle,d,arrival,flash);
+    tree.draw(t,angle,d,arrival,flash,entrance,reduce?10:time-effectAt,pulse);
     if(!dialogOpen()&&dpr>1.1){
       slow=elapsed>40?slow+1:max(0,slow-1);
-      if(slow>10){dpr=1;tree.resize(W,H,base,unit,dpr)}
+      if(slow>10){dpr=1;tree.resize(W,H,base,unit,dpr,(topEdge+bottomEdge)/2,bottomEdge-topEdge)}
     }
   }else{still.style.opacity=(1-d)*arrival;still.style.transform='translate(-50%,-50%) scale('+(1-.7*d)+')'}
-  album.render(t,angle,d,entrance,selected,dt,reduce);snowfall(t);
-  if(!reduce&&entrance<1)lightSpiral(snow.getContext('2d'),W,base,unit,entrance);
+  album.render(t,angle,d,entrance,selected,dt,reduce);
+  paintAir(snow,W,H,base,unit,t,d,arrival,entrance,pulse,!tree,reduce);
   $('#ground').style.opacity=String((1-d)*arrival);
 }
 async function init(){
-  album=makeAlbum(await loadPhotos(),settings.count,$('#photos'));N=album.cards.length;
+  album=makeAlbum(await loadPhotos(),settings.count,$('#photos'));N=album.realCount;
+  music=makeMusic(settings.music,()=>{if(!goal&&!viewer.open)replay()},note);
   const greeting=$('#greeting');
   const name=document.createElement('b');name.textContent=settings.recipient;
-  greeting.append(name,settings.wish+' '+settings.signature);
-  world.addEventListener('webglcontextlost',fallback);
+  const signature=document.createElement('em');signature.textContent=settings.signature;
+  greeting.append(name,settings.wish,signature);
+  world.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback()});
+  world.addEventListener('webglcontextrestored',()=>sceneReady.then(showScene));
   entrance=reduce?1:0;events();labels();resize();
-  sceneReady.then(result=>{
-    if(!result){fallback();return}
-    tree=result;
-    still.hidden=true;
-    tree.resize(W,H,base,unit,dpr);
-  });
+  sceneReady.then(showScene);
   setTimeout(()=>{if(!tree)still.hidden=false},reduce?0:3100);
   document.fonts.ready.then(resize);
   await Promise.race([Promise.allSettled(album.cards.filter(c=>!c.blank).map(c=>c.elem.querySelector('img').decode())),new Promise(r=>setTimeout(r,1400))]);
