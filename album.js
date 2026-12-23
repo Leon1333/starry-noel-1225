@@ -3,6 +3,24 @@ const {sin,cos,PI,min,max,abs,round}=Math;
 const tau=PI*2,lerp=(a,b,t)=>a+(b-a)*t,limit=t=>min(1,max(t,0));
 export const ease=t=>limit(t)**2*(3-2*limit(t));
 export const cycle=(n,length)=>(n%length+length)%length;
+// One request for dimensions and all opening thumbnails. A partial rollout
+// can still use the regular manifest and individual JPEGs.
+export async function loadPhotos(){
+  try{
+    const pack=await fetch('./photos/thumbs-v1.json',{priority:'high'});
+    if(!pack.ok)throw Error('HTTP '+pack.status);
+    const entries=await pack.json();
+    if(!Array.isArray(entries)||!entries.length||!entries.every(c=>
+      c&&/^\d+$/.test(c.id)&&c.w>0&&c.h>0&&typeof c.thumb==='string'&&
+      c.thumb.startsWith('data:image/jpeg;base64,/9j/')))throw Error('invalid thumbnails');
+    return entries;
+  }catch(error){
+    console.warn('缩略图包不可用，改为逐张加载',error.message);
+    const fallback=await fetch('./photos/manifest.json');
+    if(!fallback.ok)throw Error('manifest');
+    return fallback.json();
+  }
+}
 export function makeAlbum(real,total,container){
   const count=max(total,real.length);
   const data=Array.from({length:count},(_,i)=>real[i]||{id:String(i+1).padStart(2,'0'),blank:true,w:3,h:4});
@@ -24,7 +42,10 @@ export function makeAlbum(real,total,container){
     elem.type='button';elem.setAttribute('aria-label',item.blank?'空白相纸 '+item.id:'查看照片 '+item.id);
     elem.dataset.index=i;
     if(!item.blank){
-      const img=new Image();img.src='./photos/'+item.id+'-s.jpg';img.draggable=false;img.alt='';elem.append(img);
+      const img=new Image(),small='./photos/'+item.id+'-s.jpg';
+      img.draggable=false;img.alt='';
+      if(item.thumb)img.addEventListener('error',()=>{img.src=small},{once:true});
+      img.src=item.thumb||small;elem.append(img);
     }
     container.append(elem);
     return {...item,elem,anchor:first[i]||rest[i-first.length],aspect:item.w/item.h};

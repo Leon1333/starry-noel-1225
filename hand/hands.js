@@ -1,10 +1,18 @@
-import { createGestures } from './gestures.js';
+import { createGestures } from './gestures.js?v=3';
 
 const asset = path => new URL(path, import.meta.url).href;
 const noop = () => {};
 const cancelMessage = '已取消手势识别';
 
-import {loadDetector} from './detector.js';
+import {loadDetector} from './detector.js?v=3';
+import {prepareHands,cancelDownload} from './resources.js';
+export {cancelDownload};
+
+export function warmHands(){
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||!window.WebAssembly)return;
+  if(navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType||''))return;
+  prepareHands().catch(()=>{}); // A tap retries missing parts.
+}
 
 function cameraError(error) {
   const messages = {
@@ -18,14 +26,14 @@ function cameraError(error) {
 
 export async function startHands({
   onGesture = noop, onStatus = noop, onTracking = noop,
-  onError = noop, onStream = noop, onSwipeLock = noop, signal
+  onError = noop, onStream = noop, onSwipeLock = noop, onProgress = noop, signal
 } = {}) {
   if (signal?.aborted) throw new Error(cancelMessage);
   if (!window.isSecureContext) throw new Error('手势识别需要 HTTPS 链接，请用触控体验');
   if (!navigator.mediaDevices?.getUserMedia || !window.WebAssembly)
     throw new Error('请在手机系统浏览器打开链接，或直接触控体验');
 
-  let camera, detector, worker, busy=false, stopped = false, raf = 0, timer, rejectStart;
+  let camera, detector, worker, resources, busy=false, stopped = false, raf = 0, timer, rejectStart;
   let lastTick = -Infinity, lastFrame = -1, lastSeen = -Infinity, tracking = false;
   const observe = createGestures(onGesture,onSwipeLock);
   const video = document.createElement('video');
@@ -76,7 +84,7 @@ export async function startHands({
   async function useInline(){
     busy=true;
     worker?.terminate();worker=null;
-    const instance=await loadDetector();
+    const instance=await loadDetector(resources);
     if(stopped)instance.close();
     else detector=instance;
     busy=false;
@@ -86,7 +94,7 @@ export async function startHands({
        typeof createImageBitmap==='undefined') return useInline();
     try{
       await new Promise((resolve,reject)=>{
-        worker=new Worker(asset('worker.js'));
+        worker=new Worker(asset('worker.js?v=3'));
         let ready=false;
         const failed=()=>{
           if(stopped||!worker)return;
@@ -102,7 +110,7 @@ export async function startHands({
           busy=false;
           accept(data.points,data.time,data.ratio);
         };
-        worker.postMessage({init:true});
+        worker.postMessage({init:true,resources});
       });
     }catch{if(!stopped)await useInline()}
   }
@@ -130,6 +138,11 @@ export async function startHands({
   signal?.addEventListener('abort', stop, { once: true });
   window.addEventListener('pagehide', stop, { once: true });
   try {
+    const preparing=prepareHands(onProgress,signal).catch(()=>{
+      throw new Error('手势资源下载中断，点开启可续传。也可以直接触屏操作');
+    });
+    resources=await Promise.race([preparing,interrupt]);
+    if (stopped||signal?.aborted) throw new Error(cancelMessage);
     onStatus('请允许前置摄像头');
     const request = navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: {ideal: 384}, height: {ideal: 288},
@@ -144,8 +157,8 @@ export async function startHands({
     video.srcObject = camera;
     camera.getVideoTracks()[0].addEventListener('ended', lost, {once:true});
     onStream(camera);
-    onStatus('正在加载手势模型，首次开启稍慢');
-    timer = setTimeout(() => rejectStart(new Error('模型加载超时，请检查网络或使用触控')), 90000);
+    onStatus('正在启动手势识别…');
+    timer = setTimeout(() => rejectStart(new Error('手势启动超时，请重试或使用触控')), 22000);
     const loading = initialise().catch(() => { throw new Error('模型加载失败，请在系统浏览器重试或使用触控'); });
     await Promise.race([interrupt, Promise.all([
       video.play().catch(error => { throw cameraError(error); }), loading

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#04101e">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; media-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob:; media-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'">
 <title>星光圣诞树 · Merry Christmas</title>
 <meta name="description" content="张开手掌，让圣诞树散成星光。捏合指尖，拾起一张照片。">
 <meta property="og:title" content="星光圣诞树 · Merry Christmas">
@@ -12,18 +12,10 @@
 <meta property="og:image" content="https://leon1333.github.io/starry-noel-1225/cover.jpg">
 <link rel="icon" href="./star.svg">
 <link rel="preload" href="./type/title.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./style.css">
-<link rel="modulepreload" href="./tree.js">
-<link rel="preload" href="./photos/manifest.json" as="fetch" crossorigin>
-<link rel="modulepreload" href="./album.js">
-<link rel="modulepreload" href="./sky.js">
-<link rel="modulepreload" href="./light.js">
-<link rel="modulepreload" href="./hand/hands.js">
-<link rel="modulepreload" href="./hand/gestures.js">
-<link rel="modulepreload" href="./hand/detector.js">
-<link rel="modulepreload" href="./settings.js">
-<link rel="modulepreload" href="./vendor/three.module.min.js">
-<link rel="modulepreload" href="./vendor/three.core.min.js">
+<link rel="stylesheet" href="./style.css?v=3">
+<link rel="modulepreload" href="./start-v3.js">
+<link rel="preload" href="./photos/thumbs-v1.json" as="fetch" crossorigin fetchpriority="high">
+<link rel="modulepreload" href="./scene-v3.js" fetchpriority="low">
 </head>
 <body>
 <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -81,11 +73,11 @@
 <dialog id="sharePanel" class="sheet">
   <button class="round dismiss" data-close aria-label="关闭"><svg><use href="#close"/></svg></button>
   <h2>分享圣诞树</h2>
-  <img id="qr" alt="扫码打开星光圣诞树" src="./qr.png">
-  <p>长按保存二维码，或复制链接发给朋友。<br>拥有链接的人都能查看这些照片。</p>
-  <input id="link" readonly aria-label="公开链接">
+  <img id="qr" alt="扫码打开星光圣诞树" src="./qr-v3.png" fetchpriority="low">
+  <p>长按保存二维码，或复制下方同一网址。<br>拥有链接的人都能查看这些照片。</p>
+  <textarea id="link" rows="2" readonly aria-label="公开链接"></textarea>
   <button id="copy" class="gold" aria-live="polite">复制链接</button>
 </dialog>
 <noscript>请使用支持 JavaScript 的浏览器打开圣诞树。</noscript>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./start-v3.js"></script>
 </body></html>

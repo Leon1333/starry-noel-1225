@@ -27,6 +27,7 @@ function measure(points, ratio) {
     raised: others.filter(f => f === 1).length,
     curled: others.filter(f => f === -1).length,
     gap: dist(4, 8) / palm,
+    thumbOut: dist(4,5) > .82*palm && dist(4,9) > 1.02*palm,
     // Mirror the palm, independent of thumb and fingertip movement.
     x: 1 - (points[0].x + points[5].x + points[9].x + points[17].x) / 4,
     palm
@@ -88,7 +89,7 @@ export function createGestures(emit, onSwipeLock = () => {}) {
     }
     lastSeen = time;
     const { index, raised, curled, gap } = hand;
-    const fist = index === -1 && curled === 3;
+    const fist = index === -1 && curled === 3 && !hand.thumbOut;
     const pinch = raised >= 2 && gap < (pose === 'pinch' ? .315 : .245);
     const open = index === 1 && raised >= 2 && !curled && gap > .51;
     const next = pinch ? 'pinch' : fist ? 'fist' : open ? 'open' : '';

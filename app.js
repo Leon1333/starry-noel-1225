@@ -1,7 +1,6 @@
 import {paintSky} from './sky.js';
-import {makeAlbum,cycle,ease} from './album.js';
+import {makeAlbum,loadPhotos,cycle,ease} from './album.js';
 import {settings} from './settings.js';
-import {startHands} from './hand/hands.js';
 import {lightSpiral} from './light.js';
 
 const $=s=>document.querySelector(s);
@@ -15,7 +14,11 @@ let W,H,base,unit,topEdge,bottomEdge,dpr,tree,album,N;
 let time=0,prev=0,spread=0,goal=0,selected=1,angle=0,velocity=0,drag=null,entrance=0;
 let effectAt=-100,wishTimer,toastTimer,resizeTimer,slow=0;
 let hand,request,tracking=false,focusIndex=0,returning=false,settledAt=-Infinity;
-const sceneReady=import('./tree.js').then(({createTree})=>createTree(world)).catch(e=>{
+let handModule,handImport,progressText='';
+const cameraCode=()=>handImport??=import('./hand/hands.js?v=3').then(mod=>handModule=mod).catch(error=>{
+  handImport=null;throw error;
+});
+const sceneReady=import('./scene-v3.js').then(({createTree})=>createTree(world)).catch(e=>{
   console.warn('已启用轻量画面',e.message);return null;
 });
 function note(text,ms=3500){
@@ -30,7 +33,7 @@ function labels(){
   if(hand)text=tracking?(goal?(returning?'手掌回到原位，再次挥动':'移掌换图 · 捏合放大 · 握拳成树'):'张开手掌，散开照片'):'举起一只手，让手掌完整入镜';
   else if(entrance<1&&!goal)text='轻触跳过开场';
   if(goal)text=''+(selected+1)+' / '+N+'　'+text;
-  prompt.textContent=text;
+  prompt.textContent=request&&!hand?progressText:text;
 }
 function wish(on){
   clearTimeout(wishTimer);app.classList.toggle('wish',on);
@@ -70,15 +73,26 @@ function stopCamera(){
   request?.abort();request=null;hand?.stop();hand=null;tracking=returning=false;
   tracker.hidden=true;$('#tracker video').srcObject=null;
   camera.setAttribute('aria-pressed','false');$('#camera span').textContent='开启手势';
+  camera.removeAttribute('aria-busy');camera.style.removeProperty('--ready');progressText='';
   clearTimeout(toastTimer);$('#notice').hidden=true;labels();
 }
 async function enableCamera(){
   if(request||hand){stopCamera();return}
   const task=new AbortController();request=task;wish(false);
   $('#camera span').textContent='取消加载';
+  camera.setAttribute('aria-busy','true');
+  const status=s=>{if(request===task){progressText=s;labels()}};
+  status('正在准备手势 · 可先触屏看图');
   try{
+    const {startHands}=await cameraCode();
+    if(request!==task)return;
     const result=await startHands({
-      signal:task.signal,onGesture:gesture,onStatus:s=>note(s,62000),
+      signal:task.signal,onGesture:gesture,onStatus:status,
+      onProgress:n=>{
+        if(request!==task)return;
+        camera.style.setProperty('--ready',n+'%');
+        status('准备手势 '+n+'% · 可先触屏看图');
+      },
       onTracking:ok=>{tracking=ok;$('#tracker span').textContent=ok?(returning?'请回位':'已识别'):'请举手';labels()},
       onSwipeLock:locked=>{
         returning=locked;
@@ -90,10 +104,10 @@ async function enableCamera(){
     });
     if(request!==task){result.stop();return}
     hand=result;camera.setAttribute('aria-pressed','true');$('#camera span').textContent='关闭手势';
-    note('手势已开启，试着张开手掌',2500);labels();
+    camera.removeAttribute('aria-busy');labels();
   }catch(e){
     if(request!==task)return;
-    stopCamera();note(e.message,6200);
+    stopCamera();note(handModule?e.message:'手势组件未加载，请刷新后重试',6200);
   }
 }
 function sizeCard(c){
@@ -143,10 +157,11 @@ function events(){
   $('#how').onclick=()=>info.showModal();
   $('#shareBtn').onclick=()=>{share.showModal();$('#copy').textContent='复制链接'};
   $('#link').value=settings.publicURL;
+  $('#link').onclick=()=>$('#link').select();
   $('#copy').onclick=async()=>{
     let ok=false;
     try{await navigator.clipboard.writeText(settings.publicURL);ok=true}
-    catch{const field=$('#link');field.focus();field.select();field.setSelectionRange(0,field.value.length);ok=document.execCommand('copy')}
+    catch{const field=$('#link');field.focus();field.select();field.setSelectionRange(0,field.value.length);try{ok=document.execCommand('copy')}catch{}}
     $('#copy').textContent=ok?'链接已复制':'长按上方链接复制';
   };
   $('#previous').onclick=()=>next(-1);$('#next').onclick=()=>next(1);
@@ -204,8 +219,8 @@ function events(){
     if(b)openCard(Number(b.dataset.index));
     else if(!goal)setSpread(1);
   };
-  window.addEventListener('pagehide',stopCamera);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&(request||hand))stopCamera()});
+  window.addEventListener('pagehide',()=>{stopCamera();handModule?.cancelDownload()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(request||hand)stopCamera();handModule?.cancelDownload()}});
   window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(resize,88)});
 }
 const flakes=Array.from({length:195},(_,i)=>[Math.random(),Math.random(),.3+Math.random()**2*1.55,Math.random()*6.28]);
@@ -273,18 +288,27 @@ function frame(now){
   $('#ground').style.opacity=String((1-d)*arrival);
 }
 async function init(){
-  const res=await fetch('./photos/manifest.json');if(!res.ok)throw Error('manifest');
-  album=makeAlbum(await res.json(),settings.count,$('#photos'));N=album.cards.length;
+  album=makeAlbum(await loadPhotos(),settings.count,$('#photos'));N=album.cards.length;
   const greeting=$('#greeting');
   const name=document.createElement('b');name.textContent=settings.recipient;
   greeting.append(name,settings.wish+' '+settings.signature);
-  tree=await sceneReady;
   world.addEventListener('webglcontextlost',fallback);
-  if(!tree)fallback();
   entrance=reduce?1:0;events();labels();resize();
+  sceneReady.then(result=>{
+    if(!result){fallback();return}
+    tree=result;
+    still.hidden=true;
+    tree.resize(W,H,base,unit,dpr);
+  });
+  setTimeout(()=>{if(!tree)still.hidden=false},reduce?0:3100);
   document.fonts.ready.then(resize);
   await Promise.race([Promise.allSettled(album.cards.filter(c=>!c.blank).map(c=>c.elem.querySelector('img').decode())),new Promise(r=>setTimeout(r,1400))]);
   prev=performance.now();
   requestAnimationFrame(frame);
+  setTimeout(()=>{
+    if(!document.hidden&&!request&&!hand)cameraCode().then(mod=>{
+      if(!document.hidden&&!request&&!hand)mod.warmHands();
+    }).catch(()=>{handImport=null});
+  },700);
 }
 init().catch(err=>{console.error(err);prompt.textContent='加载未完成，请刷新页面重试'});

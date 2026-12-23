@@ -1,0 +1,20 @@
+MediaPipe Hands (Lite), Google / The MediaPipe Authors
+Apache License 2.0. See LICENSE.txt for license terms.
+
+This is a locally repackaged .task file, not an original release of the
+Hand Landmarker task bundle. The Lite model weights are unchanged. TFLite
+metadata, normalization and label files from the corresponding Full task
+were attached to the matching Lite networks, then both were packaged in
+an uncompressed, 4-byte aligned ZIP for MediaPipe Tasks Vision.
+
+Original detector
+https://storage.googleapis.com/mediapipe-assets/palm_detection_lite.tflite
+
+Original landmark model
+https://storage.googleapis.com/mediapipe-assets/hand_landmark_lite.tflite
+
+Original preprocessing metadata and label files
+https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+
+Official Lite and Full model card, including licensing on page 2
+https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Hand%20Tracking%20%28Lite_Full%29%20with%20Fairness%20Oct%202021.pdf

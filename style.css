@@ -69,7 +69,8 @@ dialog::backdrop{background:#020919c9;backdrop-filter:blur(7px);-webkit-backdrop
 .sheet dd{text-align:right;margin:0}
 .sheet .gold{margin-top:20px;width:100%}
 #qr{width:min(208px,65%);margin:0 auto 12px;display:block;border-radius:10px;-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
-#link{width:100%;padding:10px;color:#fff;border:1px solid #ffda9c52;background:#0002;margin-top:14px;border-radius:9px;font-size:16px}
+#link{display:block;width:100%;padding:9px;color:#fff;border:1px solid #ffda9c52;background:#0002;margin-top:14px;border-radius:9px;font:16px/1.35 system-ui;overflow-wrap:anywhere;resize:none;user-select:text;-webkit-user-select:text}
+#camera[aria-busy=true]{background:linear-gradient(90deg,#175157b3 var(--ready,0%),#0a2034c9 var(--ready,0%));border-color:#ebd9b69c}
 @media(max-width:360px){.actions button{padding:0 15px}.actions{gap:8px}#prompt{font-size:.82rem}.sheet{padding:24px 16px}}
 @media(max-height:600px){:root{--bottom:10px;--top:8px}footer{gap:6px;padding-top:16px}h1{font-size:7.5vh}.sub{display:none}.headline{padding:0}.actions button,.browsing button{min-height:40px}.browsing{bottom:6px}#tracker{bottom:70px}#greeting{bottom:57px;font-size:15px}#number{top:calc(100% + 6px)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
