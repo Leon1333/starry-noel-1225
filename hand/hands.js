@@ -97,6 +97,7 @@ export async function startHands({
         worker.onmessage=({data})=>{
           if(stopped||!worker)return;
           if(data.error)return failed();
+          if(data.status){onStatus(data.status);return}
           if(data.ready){ready=true;resolve();return}
           busy=false;
           accept(data.points,data.time,data.ratio);
@@ -143,8 +144,8 @@ export async function startHands({
     video.srcObject = camera;
     camera.getVideoTracks()[0].addEventListener('ended', lost, {once:true});
     onStream(camera);
-    onStatus('正在加载手势模型');
-    timer = setTimeout(() => rejectStart(new Error('模型加载超时，请检查网络或使用触控')), 60000);
+    onStatus('正在加载手势模型，首次开启稍慢');
+    timer = setTimeout(() => rejectStart(new Error('模型加载超时，请检查网络或使用触控')), 90000);
     const loading = initialise().catch(() => { throw new Error('模型加载失败，请在系统浏览器重试或使用触控'); });
     await Promise.race([interrupt, Promise.all([
       video.play().catch(error => { throw cameraError(error); }), loading

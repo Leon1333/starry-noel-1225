@@ -18,6 +18,8 @@ export function makeAlbum(real,total,container){
   const first=anchors.filter(p=>p.high),rest=anchors.filter(p=>!p.high);
   const cards=data.map((item,i)=>{
     const elem=document.createElement('button');
+    // Wait for the first projected position before showing a photo on slow connections.
+    elem.hidden=true;
     elem.className='photo'+(item.blank?' blank':'');
     elem.type='button';elem.setAttribute('aria-label',item.blank?'空白相纸 '+item.id:'查看照片 '+item.id);
     elem.dataset.index=i;
